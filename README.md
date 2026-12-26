@@ -19,7 +19,7 @@ CrossSwitch, Windows için fare hareketleriyle uygulama açan, ekran görüntüs
 | ↑ Yukarı | Ekrandaki metni panoya kopyala |
 | ↓ Aşağı | Ekran kaydını başlat veya durdur |
 
-İndirme sayfasındaki checksum dosyasıyla EXE’nin SHA-256 değerini karşılaştırabilirsin. PowerShell’de EXE’nin bulunduğu klasörde `Get-FileHash .\CrossSwitch.exe -Algorithm SHA256` çalıştır.
+EXE imzasızdır. İndirdiğin dosyanın SHA-256 değerini aynı sürümün `SHA256SUMS.txt` dosyasıyla karşılaştırabilirsin. PowerShell’de EXE’nin bulunduğu klasörde `Get-FileHash .\CrossSwitch.exe -Algorithm SHA256` çalıştır.
 
 ## Çeviri ve gizlilik
 
