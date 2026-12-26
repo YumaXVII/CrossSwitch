@@ -1,0 +1,9 @@
+/build/
+/01_build/check.md
+/01_build/sha256.txt
+/02_verify/check.md
+/03_package/check.md
+/03_package/sha256.txt
+*.exe
+*.zip
+/.vs/

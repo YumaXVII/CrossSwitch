@@ -1,0 +1,22 @@
+cmake_minimum_required(VERSION 3.20)
+project(YonKisayol VERSION 0.21.0 LANGUAGES CXX RC)
+if(NOT WIN32)
+    message(FATAL_ERROR "Windows SDK is required")
+endif()
+add_executable(YonKisayol WIN32 src/main.cpp src/CrossSwitch.rc)
+target_compile_features(YonKisayol PRIVATE cxx_std_17)
+target_link_libraries(YonKisayol PRIVATE gdiplus gdi32 shell32 ole32 oleaut32 uuid comdlg32 advapi32 user32 shcore dwmapi uxtheme mfplat mfreadwrite mfuuid d3d11 dxgi)
+if(MSVC)
+    target_compile_options(YonKisayol PRIVATE /utf-8 /W4 /permissive-)
+    set_property(TARGET YonKisayol PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+elseif(MINGW)
+    target_link_options(YonKisayol PRIVATE -municode -static)
+endif()
+set(translation_header "${CMAKE_CURRENT_BINARY_DIR}/translation_bytes.hpp")
+add_custom_command(OUTPUT "${translation_header}"
+    COMMAND powershell -NoProfile -ExecutionPolicy Bypass -File "${CMAKE_CURRENT_SOURCE_DIR}/_tools/worker.ps1" -OutputFile "${translation_header}"
+    DEPENDS src/Translate.cs src/TranslateStats.cs _tools/worker.ps1 VERBATIM)
+target_sources(YonKisayol PRIVATE "${translation_header}")
+target_include_directories(YonKisayol PRIVATE "${CMAKE_CURRENT_BINARY_DIR}" src)
+
+set_target_properties(YonKisayol PROPERTIES OUTPUT_NAME CrossSwitch)
