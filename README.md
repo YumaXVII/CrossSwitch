@@ -2,13 +2,13 @@
 
 CrossSwitch, Windows için fare hareketleriyle uygulama açan, ekran görüntüsü ve MP4 kaydı alan, ekrandaki İngilizce metni Türkçeye çeviren açık kaynaklı bir kısayol aracıdır.
 
-**[Windows x64 için CrossSwitch.exe indir](https://github.com/YumaXVII/CrossSwitch/releases/latest)** · [Görselli kullanım kılavuzu](docs/KULLANIM.md)
+**[Windows x64 için CrossSwitch.exe indir](https://github.com/YumaXVII/CrossSwitch/releases/latest/download/CrossSwitch.exe)** · [Yayımlanan sürümler](https://github.com/YumaXVII/CrossSwitch/releases) · [Görselli kullanım kılavuzu](docs/KULLANIM.md)
 
-![CrossSwitch’in dört yönlü menüsünde çeviri, ekran alıntısı, metin kopyalama ve kayıt seçenekleri](docs/images/yon-menusu.png)
+![Açık renkli örnek masaüstünde CrossSwitch yön menüsü ve dört varsayılan işlem](docs/images/yon-menusu-masaustu.png)
 
 ## İlk kullanım
 
-1. Releases sayfasından **CrossSwitch.exe** dosyasını indirip çalıştır.
+1. Yukarıdaki indirme bağlantısından **CrossSwitch.exe** dosyasını indirip çalıştır.
 2. Ortadaki **Ayarlar** düğmesinden tetik tuşunu ve her yönün işlemini seç. **Menüyü dene** ile hareketi işlem başlatmadan deneyebilirsin.
 3. Varsayılan **F8** tuşunu basılı tut. Fareyi bir yöne götür ve tuşu bırak. Vazgeçmek için fareyi merkeze döndür.
 

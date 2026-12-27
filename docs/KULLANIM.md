@@ -1,10 +1,14 @@
 # Görselli kullanım kılavuzu
 
+**[CrossSwitch.exe indir](https://github.com/YumaXVII/CrossSwitch/releases/latest/download/CrossSwitch.exe)** · [Sürüm sayfası ve SHA-256](https://github.com/YumaXVII/CrossSwitch/releases/latest)
+
+CrossSwitch pencereleri, adımları daha rahat takip edebilmen için örnek bir Windows masaüstüne yerleştirildi.
+
 ## 1. Tetik tuşunu ve yönleri seç
 
 **CrossSwitch.exe** dosyasını aç. Ortadaki **Ayarlar** düğmesine tıkla. Bir yönü seçip açılır listeden işlemi veya **Uygulama çalıştır** seçeneğini ata. Bir uygulama atarken EXE dosyasını seç. Aynı ekrandan tetik tuşunu, kayıt klasörünü ve PNG, JPEG ya da BMP biçimini düzenleyebilirsin. **Kılavuz** düğmesi bu sayfayı açar.
 
-![Ayarlar ekranında yön kartları, tetik tuşu ve kayıt seçenekleri](images/ayarlar.png)
+![Açık masaüstünde CrossSwitch Ayarları, dört yön kartı ve F8 tetik tuşu](images/ayarlar-masaustu.png)
 
 ## 2. Metni otomatik çevir
 
@@ -15,16 +19,18 @@
 
 Oyun açıklaması imleç üzerinden açılıyorsa önce açıklamanın görünmesini bekle. CrossSwitch alan seçiminde tetik tuşuna bastığın andaki görüntüyü kullanır.
 
-![Alan çevirisi kutusunda Türkçe sonuç, okunan İngilizce ve işlem düğmeleri](images/alan-cevirisi.png)
+![Solda çevrilecek örnek alan, sağda Türkçe sonuç ve okunan İngilizce](images/alan-cevirisi-masaustu.png)
 
 ## 3. Ekran alıntısı al
 
 **F8** ile sola git. Yan menüde fareyi yukarı götürerek **Tam ekran**, aşağı götürerek **Alan seçimi** seçeneğine geç. Tuşu bırak. Alan seçtiysen çerçeveyi sürükle. Görüntü, ayarlardaki klasör ve dosya biçimiyle kaydedilir.
 
-![Ekran alıntısı yan menüsünde Tam ekran ve Alan seçimi](images/ekran-alintisi.png)
+![Açık masaüstünde ekran alıntısı yan menüsü, Tam ekran ve Alan seçimi](images/ekran-alintisi-masaustu.png)
 
 ## 4. Ekran kaydı al
 
 Ayarlarda **Kayıt kaynağı** olarak monitör, seçili alan veya pencereyi seç. Monitör modunda hangi ekranın kaydedileceğini belirle. Sistem sesi ve mikrofon ayrı ayrı açılabilir. Kare hızı 15, 30 veya 60 FPS olarak ayarlanabilir.
 
 **F8** ile aşağı git ve tuşu bırak. Kayıt başlayınca kırmızı nokta ve süre görünür. Aynı hareketle kaydı durdur. MP4, ayarlardaki klasöre yazılır.
+
+![Kayıt sırasında sağ üstte kırmızı nokta ve süre, aşağı yönde Kaydı durdur seçeneği](images/ekran-kaydi-masaustu.png)
