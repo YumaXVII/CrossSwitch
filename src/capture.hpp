@@ -116,7 +116,47 @@ bool encode(HDC source, RECT r, const wstring &path, int type) {
 }
 
 constexpr UINT savedMessage = WM_APP + 6;
+constexpr UINT screenshotClipboardMessage = WM_APP + 7;
 unsigned saving = 0;
+
+bool copyScreenshot(RECT r) {
+    const LONG imageWidth = r.right - r.left;
+    const LONG imageHeight = r.bottom - r.top;
+    const uint64_t byteCount = uint64_t(imageWidth) * imageHeight * 4;
+    if (!frameBits || imageWidth <= 0 || imageHeight <= 0 || byteCount > MAXDWORD)
+        return false;
+    BITMAPINFOHEADER header{};
+    header.biSize = sizeof(header);
+    header.biWidth = imageWidth;
+    header.biHeight = imageHeight;
+    header.biPlanes = 1;
+    header.biBitCount = 32;
+    header.biCompression = BI_RGB;
+    header.biSizeImage = DWORD(byteCount);
+    HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, sizeof(header) + size_t(byteCount));
+    if (!memory) return false;
+    auto* dib = static_cast<BYTE*>(GlobalLock(memory));
+    bool copied = false;
+    if (dib) {
+        const size_t pitch = size_t(width) * 4;
+        GdiFlush();
+        std::memcpy(dib, &header, sizeof(header));
+        capture_pixels::copyClipboardBgra(dib + sizeof(header),
+            frameBits + size_t(r.top) * pitch + size_t(r.left) * 4, pitch, imageWidth, imageHeight);
+        GlobalUnlock(memory);
+        for (int attempt = 0; attempt < 4; ++attempt) {
+            if (OpenClipboard(window)) {
+                copied = EmptyClipboard() && SetClipboardData(CF_DIB, memory);
+                CloseClipboard();
+                break;
+            }
+            if (attempt < 3) Sleep(10);
+        }
+    }
+    if (!copied) GlobalFree(memory);
+    return copied;
+}
+
 void saveImage(HBITMAP bitmap, RECT r, wstring path, int type, HWND owner) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     HDC dc = CreateCompatibleDC(nullptr);
@@ -157,6 +197,7 @@ void finishCapture(RECT r) {
         releaseFrame();
         return;
     }
+    if (!copyScreenshot(r)) PostMessageW(window, screenshotClipboardMessage, 0, 0);
     wchar_t stamp[48];
     SYSTEMTIME t;
     GetLocalTime(&t);

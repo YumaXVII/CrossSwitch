@@ -26,4 +26,16 @@ int main() {
         return 4;
     if (capture_pixels::copyVisibleBgra(output.data(), width * 4 - 1, source.data(), sourcePitch, width, height))
         return 5;
+
+    // Copy a cropped image to a bottom-up DIB without inheriting alpha or row padding.
+    const std::array<unsigned char, 24> frame{
+        99, 99, 99, 99, 10, 20, 30, 0, 40, 50, 60, 1,
+        99, 99, 99, 99, 0, 0, 0, 0, 70, 80, 90, 2
+    };
+    std::array<unsigned char, 16> clipboard{};
+    capture_pixels::copyClipboardBgra(clipboard.data(), frame.data() + 4, 12, 2, 2);
+    const std::array<unsigned char, 16> expected{
+        0, 0, 0, 255, 70, 80, 90, 255, 10, 20, 30, 255, 40, 50, 60, 255
+    };
+    if (clipboard != expected) return 6;
 }

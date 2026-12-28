@@ -23,7 +23,9 @@ Oyun açıklaması imleç üzerinden açılıyorsa önce açıklamanın görünm
 
 ## 3. Ekran alıntısı al
 
-**F8** ile sola git. Yan menüde fareyi yukarı götürerek **Tam ekran**, aşağı götürerek **Alan seçimi** seçeneğine geç. Tuşu bırak. Alan seçtiysen çerçeveyi sürükle. Görüntü, ayarlardaki klasör ve dosya biçimiyle kaydedilir.
+1. **F8** tuşunu basılı tut ve fareyi sola götür.
+2. Yan menüde fareyi yukarı götürerek **Tam ekran**, aşağı götürerek **Alan seçimi** seçeneğine geç. Tuşu bırak. Alan seçtiysen çerçeveyi sürükle.
+3. Alıntı ayarlardaki klasöre kaydedilir ve panoya kopyalanır. Paint, bir belge veya görsel destekleyen bir sohbet alanına geçip **Ctrl+V** ile yapıştır.
 
 ![Açık masaüstünde ekran alıntısı yan menüsü, Tam ekran ve Alan seçimi](images/ekran-alintisi-masaustu.png)
 

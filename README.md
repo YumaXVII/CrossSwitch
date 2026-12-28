@@ -15,7 +15,7 @@ CrossSwitch, Windows için fare hareketleriyle uygulama açan, ekran görüntüs
 | Yön | Varsayılan işlem |
 | --- | --- |
 | → Sağ | Alanı Türkçeye çevir |
-| ← Sol | Ekran alıntısı. Yan menüden tam ekranı veya alanı seç |
+| ← Sol | Ekran alıntısı. Tam ekranı veya alanı seç, ardından görüntüyü Ctrl+V ile yapıştır |
 | ↑ Yukarı | Ekrandaki metni panoya kopyala |
 | ↓ Aşağı | Ekran kaydını başlat veya durdur |
 

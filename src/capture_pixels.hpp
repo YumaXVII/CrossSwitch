@@ -4,6 +4,16 @@
 #include <cstring>
 
 namespace capture_pixels {
+inline void copyClipboardBgra(unsigned char* destination, const unsigned char* source,
+                              size_t sourcePitch, size_t width, size_t height) {
+    const size_t rowBytes = width * 4;
+    for (size_t y = 0; y < height; ++y) {
+        auto* row = destination + (height - y - 1) * rowBytes;
+        std::memcpy(row, source + y * sourcePitch, rowBytes);
+        for (size_t x = 0; x < width; ++x) row[x * 4 + 3] = 255;
+    }
+}
+
 inline bool hasVisiblePixels(const void* pixels, size_t pitch, unsigned width, unsigned height) {
     if (!pixels || !width || !height || pitch < size_t(width) * 4) return false;
     const auto* data = static_cast<const unsigned char*>(pixels);

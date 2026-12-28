@@ -63,6 +63,7 @@ constexpr UINT triggerButtonId = 10;
 constexpr UINT triggerPressedMessage = WM_APP + 10;
 constexpr UINT triggerReleasedMessage = WM_APP + 11;
 constexpr UINT triggerAssignedMessage = WM_APP + 12;
+constexpr UINT triggerChordMessage = WM_APP + 13;
 HHOOK keyboardHook;
 UINT assigningKey, heldTrigger;
 bool waitingForTrigger;
@@ -193,6 +194,10 @@ void promptTrigger(bool waiting) {
         SetWindowTextW(keyBox, waiting ? L"Bir tuşa bas…" : triggerName(trigger).c_str());
 }
 
+bool controlKey(UINT key) {
+    return key == VK_CONTROL || key == VK_LCONTROL || key == VK_RCONTROL;
+}
+
 LRESULT CALLBACK triggerKeyboardProc(int code, WPARAM w, LPARAM l) {
     if (code == HC_ACTION) {
         const UINT key = reinterpret_cast<const KBDLLHOOKSTRUCT*>(l)->vkCode;
@@ -209,8 +214,11 @@ LRESULT CALLBACK triggerKeyboardProc(int code, WPARAM w, LPARAM l) {
                 heldTrigger = 0;
                 PostMessageW(window, triggerReleasedMessage, key, 0);
             }
-            return 1;
+            if (!controlKey(key)) return 1;
+            return CallNextHookEx(keyboardHook, code, w, l);
         }
+        if (down && controlKey(heldTrigger))
+            PostMessageW(window, triggerChordMessage, heldTrigger, 0);
         if (down && waitingForTrigger && !assigningKey && GetFocus() == keyBox && supportedTrigger(key)) {
             assigningKey = key;
             return 1;
@@ -218,7 +226,7 @@ LRESULT CALLBACK triggerKeyboardProc(int code, WPARAM w, LPARAM l) {
         if (down && !overlay && !waitingForTrigger && !heldTrigger && IsWindowEnabled(window) && key == trigger) {
             heldTrigger = key;
             PostMessageW(window, triggerPressedMessage, key, 0);
-            return 1;
+            if (!controlKey(key)) return 1;
         }
     }
     return CallNextHookEx(keyboardHook, code, w, l);
@@ -303,6 +311,9 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             resolveGesture(session.generation);
         }
         return 0;
+    case triggerChordMessage:
+        if (tracking && w == trigger) closeMenu();
+        return 0;
     case triggerAssignedMessage:
         if (waitingForTrigger) {
             closeMenu();
@@ -320,6 +331,17 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                               title, MB_YESNO | MB_TOPMOST) == IDYES)
             chooseFolder();
         return 0;
+    case screenshotClipboardMessage: {
+        NOTIFYICONDATAW notification{sizeof(notification)};
+        notification.hWnd = h;
+        notification.uID = tray.uID;
+        notification.uFlags = NIF_INFO;
+        notification.dwInfoFlags = NIIF_WARNING;
+        wcscpy_s(notification.szInfoTitle, title);
+        wcscpy_s(notification.szInfo, L"Ekran alıntısı panoya kopyalanamadı.");
+        Shell_NotifyIconW(NIM_MODIFY, &notification);
+        return 0;
+    }
     case WM_DISPLAYCHANGE:
         if (overlay) SendMessageW(overlay, WM_CLOSE, 0, 0);
         closeMenu();
