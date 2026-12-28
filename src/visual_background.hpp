@@ -56,7 +56,7 @@ struct VisualBackground {
                 const int difference = std::min({colorDifference(original, top),
                     colorDifference(original, bottom), colorDifference(original, expected)});
                 if (difference > threshold) inkMask[index(x, y)] = 1;
-                else if (difference > threshold / 2) inkMask[index(x, y)] = 2;
+                else if (difference > std::max(4, threshold / 4)) inkMask[index(x, y)] = 2;
             }
         }
     }

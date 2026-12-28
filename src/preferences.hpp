@@ -36,7 +36,7 @@ void loadSettings() {
     recordSystemAudio = number(L"recordSystemAudio", 0, 0, 1) != 0;
     recordMicrophone = number(L"recordMicrophone", 0, 0, 1) != 0;
     trigger = number(L"trigger", VK_F8, 1, 254);
-    if (triggerIndex() == int(triggerKeys.size()))
+    if (!supportedTrigger(trigger))
         trigger = VK_F8;
     format = number(L"format", 0, 0, 2);
     consent = number(L"shareText", 0, 0, 1);

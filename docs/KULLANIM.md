@@ -6,9 +6,9 @@ CrossSwitch pencereleri, adımları daha rahat takip edebilmen için örnek bir 
 
 ## 1. Tetik tuşunu ve yönleri seç
 
-**CrossSwitch.exe** dosyasını aç. Ortadaki **Ayarlar** düğmesine tıkla. Bir yönü seçip açılır listeden işlemi veya **Uygulama çalıştır** seçeneğini ata. Bir uygulama atarken EXE dosyasını seç. Aynı ekrandan tetik tuşunu, kayıt klasörünü ve PNG, JPEG ya da BMP biçimini düzenleyebilirsin. **Kılavuz** düğmesi bu sayfayı açar.
+**CrossSwitch.exe** dosyasını aç. Ortadaki **Ayarlar** düğmesine tıkla. Bir yönü seçip açılır listeden işlemi veya **Uygulama çalıştır** seçeneğini ata. Bir uygulama atarken EXE dosyasını seç. Tetik tuşunu değiştirmek için kutudaki mevcut tuşa tıkla ve klavyeden yeni tuşa bas. Aynı ekrandan kayıt klasörünü ve PNG, JPEG ya da BMP biçimini düzenleyebilirsin. **Kılavuz** düğmesi bu sayfayı açar.
 
-![Açık masaüstünde CrossSwitch Ayarları, dört yön kartı ve F8 tetik tuşu](images/ayarlar-masaustu.png)
+![CrossSwitch v0.21.2 ayarları, dört yön kartı ve yeni tetik tuşu bekleyen Bir tuşa bas düğmesi](images/ayarlar-masaustu.png)
 
 ## 2. Metni otomatik çevir
 
@@ -19,7 +19,7 @@ CrossSwitch pencereleri, adımları daha rahat takip edebilmen için örnek bir 
 
 Oyun açıklaması imleç üzerinden açılıyorsa önce açıklamanın görünmesini bekle. CrossSwitch alan seçiminde tetik tuşuna bastığın andaki görüntüyü kullanır.
 
-![Solda çevrilecek örnek alan, sağda Türkçe sonuç ve okunan İngilizce](images/alan-cevirisi-masaustu.png)
+![Solda ekrana yerleşen üç Türkçe istatistik satırı, sağda çeviri ve okunan İngilizce metin](images/alan-cevirisi-masaustu.png)
 
 ## 3. Ekran alıntısı al
 

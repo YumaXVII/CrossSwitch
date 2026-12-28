@@ -1,4 +1,5 @@
 constexpr UINT reopenMessage = WM_APP + 9;
+bool frozenForGesture;
 void endTracking() {
     if (gestureHud && GetCapture() == gestureHud)
         ReleaseCapture();
@@ -19,6 +20,10 @@ void closeMenu() {
     session.mode = Mode::idle;
     endTracking();
     releaseFrame();
+    if (frozenForGesture) {
+        frozenForGesture = false;
+        restoreBox();
+    }
 }
 void beginMenu(Mode mode) {
     session.begin(mode, mapping);
@@ -54,6 +59,8 @@ void beginTracking() {
     const auto textAction = [](int action) { return action == translateArea || action == copyArea; };
     if (!testing && std::any_of(std::begin(session.bindings), std::end(session.bindings), textAction)) {
         // Freeze hover tooltips before pointer movement and before the gesture HUD is visible.
+        selecting = true;
+        frozenForGesture = true;
         const bool boxVisible = box && IsWindowVisible(box);
         const bool visualVisible = hideVisualTranslation();
         if (boxVisible) {
@@ -61,8 +68,6 @@ void beginTracking() {
         }
         if (boxVisible || visualVisible) DwmFlush();
         snapshot(true);
-        if (visualVisible) restoreVisualTranslation();
-        if (boxVisible) ShowWindow(box, SW_SHOWNOACTIVATE);
     }
     if (!openGesture()) {
         closeMenu();
@@ -78,8 +83,14 @@ void resolveGesture(unsigned token) {
     if (!session.finish(token))
         return;
     endTracking();
-    if (action != translateArea && action != copyArea)
+    const bool useSnapshot = choice >= 0 && mode != Mode::preview &&
+        (action == translateArea || action == copyArea);
+    if (!useSnapshot)
         releaseFrame();
+    if (frozenForGesture) {
+        frozenForGesture = false;
+        if (!useSnapshot) restoreBox();
+    }
     if (choice < 0)
         return;
     if (mode == Mode::preview) {
@@ -89,7 +100,7 @@ void resolveGesture(unsigned token) {
         SetWindowTextW(feedback, (name + L" seçildi").c_str());
         return;
     }
-    if (action <= fullScreen || action == copyArea || action == recordScreen)
+    if (!frame && (action <= fullScreen || action == copyArea || action == recordScreen))
         DwmFlush();
     run(choice, action);
 }

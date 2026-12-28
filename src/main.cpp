@@ -59,35 +59,29 @@ const wchar_t *extensions[] = {L"png", L"jpg", L"bmp"};
 int mapping[] = {translateArea, captureMenu, copyArea, recordScreen};
 wstring apps[4], folder;
 UINT trigger = VK_F8;
-int hotkeyId = 1;
-const std::vector<UINT> triggerKeys = [] {
-    std::vector<UINT> keys;
-    for (UINT k = VK_F1; k <= VK_F24; k++)
-        if (k != VK_F12)
-            keys.push_back(k);
-    for (UINT k : {VK_INSERT, VK_SCROLL})
-        keys.push_back(k);
-    for (UINT k = 'A'; k <= 'Z'; k++)
-        keys.push_back(k);
-    for (UINT k = '0'; k <= '9'; k++)
-        keys.push_back(k);
-    for (UINT k = VK_NUMPAD0; k <= VK_NUMPAD9; k++)
-        keys.push_back(k);
-    return keys;
-}();
+constexpr UINT triggerButtonId = 10;
+constexpr UINT triggerPressedMessage = WM_APP + 10;
+constexpr UINT triggerReleasedMessage = WM_APP + 11;
+constexpr UINT triggerAssignedMessage = WM_APP + 12;
+HHOOK keyboardHook;
+UINT assigningKey, heldTrigger;
+bool waitingForTrigger;
+bool supportedTrigger(UINT key) {
+    return key >= VK_BACK && key < 255 && key != VK_PACKET && key != VK_PROCESSKEY;
+}
 wstring triggerName(UINT key) {
     if (key >= VK_F1 && key <= VK_F24)
         return L"F" + std::to_wstring(key - VK_F1 + 1);
-    if (key == VK_INSERT)
-        return L"Insert";
-    if (key == VK_SCROLL)
-        return L"Scroll Lock";
     if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9)
         return L"Num " + std::to_wstring(key - VK_NUMPAD0);
-    return wstring(1, wchar_t(key));
-}
-int triggerIndex() {
-    return int(std::find(triggerKeys.begin(), triggerKeys.end(), trigger) - triggerKeys.begin());
+    if (key == VK_LWIN || key == VK_RWIN)
+        return key == VK_LWIN ? L"Sol Windows" : L"Sağ Windows";
+    const UINT scan = MapVirtualKeyW(key, MAPVK_VK_TO_VSC_EX);
+    wchar_t name[64]{};
+    const LONG parameter = ((scan & 0xff) << 16) | ((scan & 0xff00) ? (1 << 24) : 0);
+    if (scan && GetKeyNameTextW(parameter, name, int(std::size(name))))
+        return name;
+    return L"Tuş " + std::to_wstring(key);
 }
 int format = 0;
 HWND window, overlay, keyBox, folderBox, consentButton;
@@ -152,10 +146,9 @@ void beginSelection(int action) {
     returnFocus = GetForegroundWindow();
     selecting = true;
     const bool visualVisible = hideVisualTranslation();
-    if (box && IsWindowVisible(box)) {
-        ShowWindow(box, SW_HIDE);
-    }
-    if (visualVisible || (box && boxWanted)) DwmFlush();
+    const bool boxVisible = box && IsWindowVisible(box);
+    if (boxVisible) ShowWindow(box, SW_HIDE);
+    if (!frame && (visualVisible || boxVisible)) DwmFlush();
     captureAction = action;
     const bool textCapture = action == translateArea || action == copyArea;
     if (!frame && !snapshot(textCapture)) {
@@ -169,10 +162,17 @@ void beginSelection(int action) {
         restoreBox();
         return;
     }
+    if (!prepareSelectorBuffer()) {
+        restoreBox();
+        releaseFrame();
+        error(L"Alan seçme yüzeyi açılamadı.");
+        return;
+    }
     overlay =
         CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, L"YonSelect", title, WS_POPUP, leftEdge,
                         topEdge, width, height, nullptr, nullptr, instance, nullptr);
     if (!overlay) {
+        releaseSelectorBuffer();
         restoreBox();
         releaseFrame();
         error(L"Alan seçme penceresi açılamadı.");
@@ -186,6 +186,43 @@ void beginSelection(int action) {
 #include "gesture_hud.hpp"
 
 #include "input.hpp"
+
+void promptTrigger(bool waiting) {
+    waitingForTrigger = waiting;
+    if (keyBox)
+        SetWindowTextW(keyBox, waiting ? L"Bir tuşa bas…" : triggerName(trigger).c_str());
+}
+
+LRESULT CALLBACK triggerKeyboardProc(int code, WPARAM w, LPARAM l) {
+    if (code == HC_ACTION) {
+        const UINT key = reinterpret_cast<const KBDLLHOOKSTRUCT*>(l)->vkCode;
+        const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
+        if (key == assigningKey && assigningKey) {
+            if (!down) {
+                assigningKey = 0;
+                if (waitingForTrigger) PostMessageW(window, triggerAssignedMessage, key, 0);
+            }
+            return 1;
+        }
+        if (key == heldTrigger && heldTrigger) {
+            if (!down) {
+                heldTrigger = 0;
+                PostMessageW(window, triggerReleasedMessage, key, 0);
+            }
+            return 1;
+        }
+        if (down && waitingForTrigger && !assigningKey && GetFocus() == keyBox && supportedTrigger(key)) {
+            assigningKey = key;
+            return 1;
+        }
+        if (down && !overlay && !waitingForTrigger && !heldTrigger && IsWindowEnabled(window) && key == trigger) {
+            heldTrigger = key;
+            PostMessageW(window, triggerPressedMessage, key, 0);
+            return 1;
+        }
+    }
+    return CallNextHookEx(keyboardHook, code, w, l);
+}
 
 void finishRecording(RecordingResult result, const wstring& recoveryPath) {
     hideRecordingBadge();
@@ -256,6 +293,23 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         return 0;
     }
     switch (m) {
+    case triggerPressedMessage:
+        if (w == trigger && !waitingForTrigger)
+            beginTracking();
+        return 0;
+    case triggerReleasedMessage:
+        if (tracking && w == trigger) {
+            updateGesture();
+            resolveGesture(session.generation);
+        }
+        return 0;
+    case triggerAssignedMessage:
+        if (waitingForTrigger) {
+            closeMenu();
+            if (save(L"trigger", std::to_wstring(w))) trigger = UINT(w);
+            promptTrigger(false);
+        }
+        return 0;
     case reopenMessage:
         openClickMenu();
         return 0;
@@ -275,6 +329,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_DPICHANGED: {
         if (!keyBox)
             break;
+        promptTrigger(false);
         RECT pos = *reinterpret_cast<RECT *>(l);
         SetWindowPos(h, nullptr, pos.left, pos.top, 0, 0,
                      SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
@@ -292,7 +347,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         auto item = reinterpret_cast<DRAWITEMSTRUCT *>(l);
         if (item && item->CtlType == ODT_BUTTON &&
             (item->CtlID == exeId || item->CtlID == 20 || item->CtlID == 23 || item->CtlID == 24 ||
-             item->CtlID == guideButtonId)) {
+             item->CtlID == guideButtonId || item->CtlID == triggerButtonId)) {
             drawSettingsButton(*item);
             return TRUE;
         }
@@ -349,29 +404,12 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         } else if (id == exeId && event == BN_CLICKED) {
             if (pickApp(selectedDirection))
                 refreshAssignment();
-        } else if (id == 10 && event == CBN_SELCHANGE) {
-            int index = int(SendMessageW(keyBox, CB_GETCURSEL, 0, 0));
-            if (index < 0 || index >= int(triggerKeys.size()))
-                return 0;
-            UINT k = triggerKeys[index];
-            int nextId = 3 - hotkeyId;
-            if (k == trigger)
-                return 0;
-            if (RegisterHotKey(h, nextId, MOD_NOREPEAT, k)) {
-                if (!save(L"trigger", std::to_wstring(k))) {
-                    UnregisterHotKey(h, nextId);
-                    SendMessageW(keyBox, CB_SETCURSEL, triggerIndex(), 0);
-                    return 0;
-                }
-                closeMenu();
-                UnregisterHotKey(h, hotkeyId);
-                hotkeyId = nextId;
-                trigger = k;
-
-            } else {
-                SendMessageW(keyBox, CB_SETCURSEL, triggerIndex(), 0);
-                error(L"Bu tuş kullanımda. Başka bir tuş seçin.");
-            }
+        } else if (id == triggerButtonId && (event == BN_CLICKED || event == BN_DOUBLECLICKED)) {
+            closeMenu();
+            SetFocus(keyBox);
+            promptTrigger(!waitingForTrigger);
+        } else if (id == triggerButtonId && event == BN_KILLFOCUS) {
+            promptTrigger(false);
         } else if (id == 20)
             chooseFolder();
         else if (id == 21 && event == CBN_SELCHANGE) {
@@ -440,10 +478,6 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             ShowWindow(h, SW_HIDE);
         return 0;
     }
-    case WM_HOTKEY:
-        if (w == WPARAM(hotkeyId))
-            beginTracking();
-        return 0;
     case WM_INPUT: {
         RAWINPUT input{};
         UINT size = sizeof(input);
@@ -452,12 +486,10 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             break;
         if (input.header.dwType == RIM_TYPEKEYBOARD) {
             const auto &key = input.data.keyboard;
-            if (key.VKey == VK_ESCAPE) {
+            if (key.VKey == VK_ESCAPE && trigger != VK_ESCAPE && !(key.Flags & RI_KEY_BREAK)) {
                 closeMenu();
                 break;
             }
-            if (key.VKey == trigger && (key.Flags & RI_KEY_BREAK))
-                resolveGesture(session.generation);
         } else if (input.header.dwType == RIM_TYPEMOUSE) {
             const auto &mouse = input.data.mouse;
             if (!(mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) {
@@ -486,12 +518,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         if (w == 2)
             pollTranslation();
-        if (w == 1 && tracking) {
-            if (GetAsyncKeyState(trigger) & 0x8000)
-                updateGesture();
-            else
-                resolveGesture(session.generation);
-        }
+        if (w == 1 && tracking) updateGesture();
         return 0;
     case trayMessage:
         if (l == WM_LBUTTONUP)
@@ -527,7 +554,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         hideRecordingBadge();
         recordingJob.stopAndClose();
         closeMenu();
-        UnregisterHotKey(h, hotkeyId);
+        if (keyboardHook) UnhookWindowsHookEx(keyboardHook);
         Shell_NotifyIconW(NIM_DELETE, &tray);
         PostQuitMessage(0);
         return 0;
@@ -569,6 +596,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int) {
     wc.lpfnWndProc = selectProc;
     wc.lpszClassName = L"YonSelect";
     wc.hCursor = LoadCursor(nullptr, IDC_CROSS);
+    wc.hbrBackground = nullptr;
     RegisterClassW(&wc);
     window = CreateWindowW(L"YonSettings", title,
                            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX, CW_USEDEFAULT,
@@ -584,8 +612,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int) {
     wcscpy_s(tray.szTip, title);
     Shell_NotifyIconW(NIM_ADD, &tray);
     openClickMenu();
-    if (!RegisterHotKey(window, hotkeyId, MOD_NOREPEAT, trigger))
-        error(L"Tetik tuşu başka bir uygulamada kullanılıyor. Ayarlardan başka bir tuş seçin.");
+    keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, triggerKeyboardProc, instance, 0);
+    if (!keyboardHook)
+        error(L"Tetik tuşu dinlenemiyor. CrossSwitch’i yeniden açmayı dene.");
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         int controlId = GetDlgCtrlID(msg.hwnd);

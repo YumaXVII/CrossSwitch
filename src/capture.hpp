@@ -1,4 +1,25 @@
 BYTE* frameBits = nullptr;
+HDC selectorBuffer;
+HBITMAP selectorBitmap;
+HGDIOBJ selectorPrevious;
+
+void releaseSelectorBuffer() {
+    if (selectorPrevious && selectorPrevious != HGDI_ERROR) SelectObject(selectorBuffer, selectorPrevious);
+    if (selectorBuffer) DeleteDC(selectorBuffer);
+    if (selectorBitmap) DeleteObject(selectorBitmap);
+    selectorBuffer = nullptr;
+    selectorBitmap = nullptr;
+    selectorPrevious = nullptr;
+}
+
+bool prepareSelectorBuffer() {
+    selectorBuffer = CreateCompatibleDC(frame);
+    selectorBitmap = selectorBuffer ? CreateCompatibleBitmap(frame, width, height) : nullptr;
+    selectorPrevious = selectorBitmap ? SelectObject(selectorBuffer, selectorBitmap) : nullptr;
+    if (selectorPrevious && selectorPrevious != HGDI_ERROR) return true;
+    releaseSelectorBuffer();
+    return false;
+}
 
 void releaseFrame() {
     if (frame) {
@@ -173,9 +194,9 @@ void closeOverlay() {
     dragging = false;
     bool ownedFocus = GetForegroundWindow() == h;
     DestroyWindow(h);
+    releaseSelectorBuffer();
     if (ownedFocus && IsWindow(returnFocus))
         SetForegroundWindow(returnFocus);
-    restoreBox();
 }
 bool windowSelection() {
     return captureAction == recordScreen && recordSource == RecordSource::window;
@@ -199,9 +220,10 @@ HWND recordingWindowAt(POINT point, RECT& bounds) {
     return nullptr;
 }
 
-void paintSelector(HDC dc, HWND h, RECT selected, bool hasSelection) {
+void paintSelector(HDC dc, HWND h, RECT selected, bool hasSelection, RECT dirty) {
     using namespace Gdiplus;
     Graphics g(dc);
+    g.SetClip(Rect(dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top));
     g.SetSmoothingMode(SmoothingModeAntiAlias);
     g.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
     const float scale = GetDpiForWindow(h) / 96.f;
@@ -265,7 +287,7 @@ LRESULT CALLBACK selectProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC dc = BeginPaint(h, &ps);
-        BitBlt(dc, 0, 0, width, height, frame, 0, 0, SRCCOPY);
+        const RECT dirty = ps.rcPaint;
         RECT selected{};
         bool hasSelection = dragging;
         if (windowSelection()) {
@@ -277,7 +299,14 @@ LRESULT CALLBACK selectProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         } else if (dragging) {
             selected = selection();
         }
-        paintSelector(dc, h, selected, hasSelection);
+        const int saved = SaveDC(selectorBuffer);
+        IntersectClipRect(selectorBuffer, dirty.left, dirty.top, dirty.right, dirty.bottom);
+        BitBlt(selectorBuffer, dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top,
+               frame, dirty.left, dirty.top, SRCCOPY);
+        paintSelector(selectorBuffer, h, selected, hasSelection, dirty);
+        RestoreDC(selectorBuffer, saved);
+        BitBlt(dc, dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top,
+               selectorBuffer, dirty.left, dirty.top, SRCCOPY);
         EndPaint(h, &ps);
         return 0;
     }
@@ -291,8 +320,22 @@ LRESULT CALLBACK selectProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_MOUSEMOVE:
         if (windowSelection()) InvalidateRect(h, nullptr, FALSE);
         if (dragging) {
-            end = bounded(l);
-            InvalidateRect(h, nullptr, FALSE);
+            const POINT next = bounded(l);
+            if (next.x != end.x || next.y != end.y) {
+                const RECT previous = selection();
+                end = next;
+                RECT dirty = selection();
+                if (IsRectEmpty(&previous) || IsRectEmpty(&dirty)) {
+                    InvalidateRect(h, nullptr, FALSE);
+                } else {
+                    const LONG badgeLeft = std::max(previous.left, dirty.left);
+                    UnionRect(&dirty, &dirty, &previous);
+                    const int dpi = GetDpiForWindow(h);
+                    dirty.right = std::max<LONG>(dirty.right, badgeLeft + MulDiv(134, dpi, 96));
+                    InflateRect(&dirty, MulDiv(5, dpi, 96), MulDiv(42, dpi, 96));
+                    InvalidateRect(h, &dirty, FALSE);
+                }
+            }
         }
         return 0;
     case WM_LBUTTONUP:
@@ -301,6 +344,7 @@ LRESULT CALLBACK selectProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             HWND target = recordingWindowAt(bounded(l), bounds);
             if (target) {
                 closeOverlay();
+                restoreBox();
                 releaseFrame();
                 DwmFlush();
                 startSelectedRecording(bounds, target);
@@ -311,10 +355,13 @@ LRESULT CALLBACK selectProc(HWND h, UINT m, WPARAM w, LPARAM l) {
             end = bounded(l);
             auto r = selection();
             closeOverlay();
-            if (r.right > r.left && r.bottom > r.top)
+            if (r.right > r.left && r.bottom > r.top) {
+                if (captureAction == translateArea) selecting = false;
                 finishCapture(r);
-            else
+            } else {
                 releaseFrame();
+            }
+            restoreBox();
         }
         return 0;
     case WM_KEYDOWN:
@@ -325,6 +372,7 @@ LRESULT CALLBACK selectProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_CLOSE:
         closeOverlay();
         releaseFrame();
+        restoreBox();
         return 0;
     case WM_ACTIVATE:
         if (LOWORD(w) == WA_INACTIVE && overlay == h)

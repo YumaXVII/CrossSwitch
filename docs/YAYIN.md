@@ -1,6 +1,22 @@
 # Sürüm ve otomasyon
 
-Windows iş akışı pull request’lerde ve `main` güncellemelerinde EXE’yi derler, yerel testleri çalıştırır ve paketi Actions çıktısı olarak saklar. `v*` etiketi gönderilirse aynı doğrulamadan geçen EXE, ZIP ve SHA-256 listesi GitHub Releases’e yüklenir. Etiket, EXE’nin gömülü sürümüyle eşleşmelidir.
+Windows iş akışı pull request’lerde ve `main` güncellemelerinde EXE’yi derler, testleri çalıştırır ve paketi Actions çıktısı olarak saklar. `v*` etiketi gönderildiğinde doğrulanan EXE ve SHA-256 özeti GitHub Releases’e yüklenir. Etiket, EXE’nin gömülü sürümüyle eşleşmelidir.
+
+## Dosya doğrulama
+
+Sürüm sayfasından `CrossSwitch.exe` ve `SHA256SUMS.txt` dosyalarını indir. PowerShell’de EXE’nin özetini hesapla ve `SHA256SUMS.txt` içindeki değerle karşılaştır.
+
+```powershell
+Get-FileHash .\CrossSwitch.exe -Algorithm SHA256
+```
+
+GitHub CLI ile EXE’nin bu depodaki etiketli derlemeden geldiğini kontrol edebilirsin.
+
+```powershell
+gh attestation verify CrossSwitch.exe --repo YumaXVII/CrossSwitch
+```
+
+GitHub derleme kaydı, EXE’yi kaynak depoya bağlar. Windows yayıncı doğrulaması için ayrıca Authenticode imzası ve Windows’un güvendiği bir sertifika gerekir. İmzalı sürümlerde dahi SmartScreen itibarı zamanla oluşabilir. [Microsoft SmartScreen kılavuzu](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
 
 | Araç | Kullanım |
 | --- | --- |

@@ -189,7 +189,7 @@ void displayText(const wstring &value, bool canCopy, bool retry = false) {
             CLEARTYPE_QUALITY, 0, L"Segoe UI");
     };
     const HFONT oldFonts[] = {boxFont, boxTitleFont, boxButtonFont};
-    boxFont = makeFont(15, FW_NORMAL);
+    boxFont = makeFont(16, FW_NORMAL);
     boxTitleFont = makeFont(17, FW_SEMIBOLD);
     boxButtonFont = makeFont(13, FW_SEMIBOLD);
     for (HWND child : {copyControl, closeControl, retryControl, editControl})

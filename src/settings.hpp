@@ -334,12 +334,10 @@ void buildSettings() {
     };
     label(L"CrossSwitch Ayarları", 69, 12, 338, 34, headingFont);
     label(L"Yön atamaları", 70, 47, 200, 21, font);
-    label(L"Tetik tuşu", layoutWidth-226, 27, 78, 24, font);
-    keyBox = control(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP | WS_VSCROLL, layoutWidth-140, 24, 116,
-                     182, 10);
-    for (UINT key : triggerKeys)
-        option(keyBox, triggerName(key).c_str());
-    SendMessageW(keyBox, CB_SETCURSEL, triggerIndex(), 0);
+    label(L"Tetik tuşu", layoutWidth-252, 25, 78, 21, font);
+    keyBox = control(L"BUTTON", triggerName(trigger).c_str(), BS_OWNERDRAW | BS_NOTIFY | WS_TABSTOP,
+                     layoutWidth-168, 18, 144, 34, triggerButtonId);
+    label(L"Değiştirmek için tıkla", layoutWidth-168, 55, 144, 19, cardFont);
     const POINT positions[] = {{240, 159}, {24, 159}, {132, 84}, {132, 234}};
     for (int i = 0; i < 4; i++) {
         refreshIcon(i);

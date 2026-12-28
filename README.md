@@ -9,7 +9,7 @@ CrossSwitch, Windows için fare hareketleriyle uygulama açan, ekran görüntüs
 ## İlk kullanım
 
 1. Yukarıdaki indirme bağlantısından **CrossSwitch.exe** dosyasını indirip çalıştır.
-2. Ortadaki **Ayarlar** düğmesinden tetik tuşunu ve her yönün işlemini seç. **Menüyü dene** ile hareketi işlem başlatmadan deneyebilirsin.
+2. Ortadaki **Ayarlar** düğmesini açıp her yönün işlemini seç. Tetik tuşunu değiştirmek için mevcut tuşa tıkla ve klavyede kullanmak istediğin tuşa bas. **Menüyü dene** ile hareketi işlem başlatmadan deneyebilirsin.
 3. Varsayılan **F8** tuşunu basılı tut. Fareyi bir yöne götür ve tuşu bırak. Vazgeçmek için fareyi merkeze döndür.
 
 | Yön | Varsayılan işlem |
@@ -19,7 +19,7 @@ CrossSwitch, Windows için fare hareketleriyle uygulama açan, ekran görüntüs
 | ↑ Yukarı | Ekrandaki metni panoya kopyala |
 | ↓ Aşağı | Ekran kaydını başlat veya durdur |
 
-EXE imzasızdır. İndirdiğin dosyanın SHA-256 değerini aynı sürümün `SHA256SUMS.txt` dosyasıyla karşılaştırabilirsin. PowerShell’de EXE’nin bulunduğu klasörde `Get-FileHash .\CrossSwitch.exe -Algorithm SHA256` çalıştır.
+CrossSwitch taşınabilir bir EXE’dir ve yönetici yetkisi istemez. Bu sürümde Authenticode yayıncı imzası bulunmadığı için SmartScreen uyarısı görülebilir. İndirilen dosyayı [SHA-256 özeti ve GitHub derleme kaydıyla doğrula](docs/YAYIN.md#dosya-doğrulama).
 
 ## Çeviri ve gizlilik
 

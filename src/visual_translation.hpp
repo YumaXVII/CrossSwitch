@@ -10,6 +10,7 @@ HWND visualTranslation;
 std::vector<BYTE> visualCrop;
 int visualWidth, visualHeight;
 std::vector<VisualTextLine> visualLines;
+std::vector<RECT> visualBands;
 bool visualReady;
 
 bool hideVisualTranslation() {
@@ -26,6 +27,7 @@ void restoreVisualTranslation() {
 void clearVisualTranslation() {
     hideVisualTranslation();
     visualLines.clear();
+    visualBands.clear();
     visualReady = false;
     std::vector<BYTE>().swap(visualCrop);
     visualWidth = visualHeight = 0;
@@ -51,7 +53,7 @@ wstring readVisualLines(const wstring& payload) {
                 offset = separator + 1;
             }
             auto text = row.substr(tab + 1);
-            if (!text.empty()) {
+            if (!text.empty() && !line.words.empty()) {
                 line.source = std::move(text);
                 if (!visualLines.empty()) {
                     auto& previous = visualLines.back();
@@ -101,7 +103,7 @@ void updateVisualSources(const wstring& source) {
 }
 
 HFONT visualFont(int size) {
-    return CreateFontW(-size, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0,
+    return CreateFontW(-size, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0,
                        ANTIALIASED_QUALITY, 0, L"Segoe UI");
 }
 
@@ -117,14 +119,18 @@ BYTE visualInkColor(const VisualBackground& background, RECT bounds) {
     return luminance / count > 128000 ? 18 : 250;
 }
 
-int fitVisualText(HDC dc, const wstring& text, RECT bounds) {
-    for (int size = std::clamp<int>(bounds.bottom - bounds.top, 9, 48); size >= 9; --size) {
+constexpr int minimumVisualFont = 11;
+constexpr int visualInset = 2;
+
+int fitVisualText(HDC dc, const wstring& text, RECT bounds, int originalHeight) {
+    for (int size = std::min(originalHeight + 2, 48); size >= minimumVisualFont; --size) {
         HFONT font = visualFont(size);
         if (!font) return 0;
         auto old = SelectObject(dc, font);
         SIZE extent{};
         const bool fits = GetTextExtentPoint32W(dc, text.c_str(), int(text.size()), &extent) &&
-            extent.cx <= bounds.right - bounds.left - 4 && extent.cy <= bounds.bottom - bounds.top;
+            extent.cx <= bounds.right - bounds.left - 2 * visualInset &&
+            extent.cy <= bounds.bottom - bounds.top;
         SelectObject(dc, old);
         DeleteObject(font);
         if (fits) return size;
@@ -132,11 +138,49 @@ int fitVisualText(HDC dc, const wstring& text, RECT bounds) {
     return 0;
 }
 
-RECT visualTextBounds(const VisualTextLine& line) {
-    RECT padded = line.bounds, clipped{}, crop{0, 0, visualWidth, visualHeight};
-    InflateRect(&padded, 0, 2);
-    IntersectRect(&clipped, &padded, &crop);
-    return clipped;
+void prepareVisualBands() {
+    visualBands.clear();
+    const RECT crop{0, 0, visualWidth, visualHeight};
+    for (const auto& line : visualLines) {
+        RECT band = line.bounds;
+        InflateRect(&band, visualInset, 4);
+        const LONG center = line.bounds.top + line.bounds.bottom;
+        bool collision = false;
+        for (const auto& neighbor : visualLines) {
+            if (&neighbor == &line || neighbor.bounds.left >= band.right ||
+                neighbor.bounds.right <= band.left || neighbor.bounds.top >= band.bottom ||
+                neighbor.bounds.bottom <= band.top)
+                continue;
+            const LONG otherCenter = neighbor.bounds.top + neighbor.bounds.bottom;
+            if (neighbor.bounds.top >= line.bounds.bottom) {
+                band.bottom = std::min(band.bottom, (line.bounds.bottom + neighbor.bounds.top) / 2);
+            } else if (neighbor.bounds.bottom <= line.bounds.top) {
+                band.top = std::max(band.top, (neighbor.bounds.bottom + line.bounds.top + 1) / 2);
+            } else if (otherCenter != center && std::abs(otherCenter - center) >
+                       std::min(line.bounds.bottom - line.bounds.top, neighbor.bounds.bottom - neighbor.bounds.top)) {
+                // Boxes from two rows may touch or overlap at ascenders and descenders.
+                // Keep the source visible when the words cannot be erased independently.
+                collision = true;
+                break;
+            } else {
+                if (neighbor.bounds.left >= line.bounds.right)
+                    band.right = std::min(band.right, (line.bounds.right + neighbor.bounds.left) / 2);
+                else if (neighbor.bounds.right <= line.bounds.left)
+                    band.left = std::max(band.left, (neighbor.bounds.right + line.bounds.left) / 2);
+                else
+                    collision = true;
+            }
+        }
+        RECT clipped{};
+        if (!collision) IntersectRect(&clipped, &band, &crop);
+        visualBands.push_back(clipped);
+    }
+}
+
+RECT visualTextBounds(size_t row) {
+    RECT bounds = visualBands[row];
+    InflateRect(&bounds, 0, -1);
+    return bounds;
 }
 
 int fitVisualBlock(HDC dc, const poe::Block& block, std::vector<wstring>& rows) {
@@ -144,12 +188,13 @@ int fitVisualBlock(HDC dc, const poe::Block& block, std::vector<wstring>& rows) 
     std::vector<int> widths;
     int totalWidth = 0;
     for (size_t i = 0; i < block.count; ++i) {
-        const RECT r = visualTextBounds(visualLines[block.start + i]);
-        const int width = r.right - r.left - 4;
-        if (width <= 0) return 0;
+        const RECT r = visualTextBounds(block.start + i);
+        const int width = r.right - r.left - 2 * visualInset;
+        if (width <= 0 || IsRectEmpty(&r)) return 0;
         widths.push_back(width);
         totalWidth += width;
-        size = std::min(size, int(r.bottom - r.top));
+        const RECT original = visualLines[block.start + i].bounds;
+        size = std::min(size, int(original.bottom - original.top + 2));
     }
     std::vector<size_t> wordStarts{0};
     for (size_t index = 0; index + 1 < block.text.size(); ++index) {
@@ -158,7 +203,7 @@ int fitVisualBlock(HDC dc, const poe::Block& block, std::vector<wstring>& rows) 
     const size_t words = wordStarts.size();
     wordStarts.push_back(block.text.size() + 1);
     if (words < block.count) return 0;
-    for (; size >= 9; --size) {
+    for (; size >= minimumVisualFont; --size) {
         HFONT font = visualFont(size);
         if (!font) return 0;
         auto old = SelectObject(dc, font);
@@ -175,7 +220,7 @@ int fitVisualBlock(HDC dc, const poe::Block& block, std::vector<wstring>& rows) 
         std::vector<std::vector<size_t>> split(block.count, std::vector<size_t>(words + 1));
         cost[block.count][words] = 0;
         for (size_t row = block.count; row-- > 0;) {
-            const RECT r = visualTextBounds(visualLines[block.start + row]);
+            const RECT r = visualTextBounds(block.start + row);
             if (extent.cy > r.bottom - r.top) continue;
             for (size_t first = row; first < words; ++first) {
                 const size_t begin = wordStarts[first];
@@ -246,12 +291,11 @@ struct VisualPatch {
     std::vector<BYTE> pixels;
 };
 
-bool drawVisualLine(VisualPatch& patch, const VisualTextLine& line, const wstring& text, int fontSize, bool centered) {
-    const RECT cropBounds{0, 0, visualWidth, visualHeight};
-    const RECT textBounds = visualTextBounds(line);
+bool drawVisualLine(VisualPatch& patch, size_t row, const wstring& text, int fontSize, bool centered) {
+    const auto& line = visualLines[row];
+    const RECT textBounds = visualTextBounds(row);
     if (text.empty() || line.words.empty() || IsRectEmpty(&textBounds)) return false;
-    RECT bounds = textBounds;
-    bounds.bottom = std::min(cropBounds.bottom, line.bounds.bottom + 5);
+    const RECT bounds = visualBands[row];
     if (!fontSize) return false;
 
     const int width = bounds.right - bounds.left;
@@ -263,15 +307,16 @@ bool drawVisualLine(VisualPatch& patch, const VisualTextLine& line, const wstrin
     auto old = SelectObject(letters.dc, font);
     SetBkMode(letters.dc, TRANSPARENT);
     SetTextColor(letters.dc, RGB(255, 255, 255));
-    RECT local{0, 0, width, height};
+    RECT local{visualInset, textBounds.top - bounds.top, width - visualInset, textBounds.bottom - bounds.top};
     TEXTMETRICW metric{};
     GetTextMetricsW(letters.dc, &metric);
-    const int textHeight = textBounds.bottom - textBounds.top;
     SIZE measured{};
-    int x = 2;
+    int x = local.left;
     if (centered && GetTextExtentPoint32W(letters.dc, text.c_str(), int(text.size()), &measured))
-        x = (width - measured.cx) / 2;
-    const bool drew = ExtTextOutW(letters.dc, x, (textHeight - metric.tmHeight) / 2, ETO_CLIPPED,
+        x = std::max<int>(local.left, (line.bounds.left + line.bounds.right - 2 * bounds.left - measured.cx) / 2);
+    const int y = std::clamp<int>((line.bounds.top + line.bounds.bottom - 2 * bounds.top - metric.tmHeight) / 2,
+        local.top, std::max(local.top, local.bottom - metric.tmHeight));
+    const bool drew = ExtTextOutW(letters.dc, x, y, ETO_CLIPPED,
         &local, text.c_str(), UINT(text.size()), nullptr) != FALSE;
     GdiFlush();
     SelectObject(letters.dc, old);
@@ -313,6 +358,7 @@ void showVisualTranslation(const std::vector<poe::Block>& blocks) {
     hideVisualTranslation();
     visualReady = false;
     if (visualCrop.empty() || visualLines.empty()) return;
+    prepareVisualBands();
     VisualSurface layer;
     if (!layer.open(visualWidth, visualHeight)) return;
     bool drewLine = false;
@@ -322,7 +368,8 @@ void showVisualTranslation(const std::vector<poe::Block>& blocks) {
         int font = 0;
         if (block.count == 1) {
             rows.push_back(block.text);
-            font = fitVisualText(layer.dc, block.text, visualTextBounds(visualLines[block.start]));
+            const RECT original = visualLines[block.start].bounds;
+            font = fitVisualText(layer.dc, block.text, visualTextBounds(block.start), original.bottom - original.top);
         } else {
             font = fitVisualBlock(layer.dc, block, rows);
         }
@@ -335,7 +382,7 @@ void showVisualTranslation(const std::vector<poe::Block>& blocks) {
         std::vector<VisualPatch> patches(block.count);
         size_t row = 0;
         for (; row < block.count; ++row) {
-            if (!drawVisualLine(patches[row], visualLines[block.start + row], rows[row], font, centered)) break;
+            if (!drawVisualLine(patches[row], block.start + row, rows[row], font, centered)) break;
         }
         if (row != block.count) continue;
         for (const auto& patch : patches) {
