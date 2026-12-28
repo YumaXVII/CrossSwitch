@@ -11,7 +11,7 @@ using Windows.Media.Ocr;
 
 static partial class Translate {
     static readonly Regex StatNumber = new Regex(
-        @"^(?:(?<number>[0-9]+(?:[.,][0-9]+)?)|\(\s*(?<low>[0-9]+)\s*(?:[-–—]|\s)\s*(?<high>[0-9]+)\s*\))\s*(?:%|9/0|96)$",
+        @"^(?:(?<number>[0-9]+(?:[.,][0-9]+)?)|\(\s*(?<low>[0-9]+)\s*(?:[-–—]|\s)\s*(?<high>[0-9]+)\s*\))\s*(?:%|[09]/0|96)$",
         RegexOptions.CultureInvariant);
 
     sealed class StatReading {
@@ -30,7 +30,7 @@ static partial class Translate {
     static int StatKind(string text) {
         string key = text.Trim().ToLowerInvariant().Replace('İ', 'i').Replace('ı', 'i');
         if (key == "attack damage:" || key == "attack speed:") return 2;
-        if (Regex.IsMatch(key, @"^%?\s*(increased|reduced|more|less) (attack speed|critical hit chance|crmcal hit chance)( o)?$"))
+        if (Regex.IsMatch(key, @"^%?\s*(increased|reduced|more|less) (attack speed|critical hit chance|crmcal hit chance|maximum life|energy shield)( o)?$"))
             return 1;
         return 0;
     }

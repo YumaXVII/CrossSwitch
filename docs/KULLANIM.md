@@ -6,7 +6,7 @@ CrossSwitch pencereleri, adımları daha rahat takip edebilmen için örnek bir 
 
 ## 1. Tetik tuşunu ve yönleri seç
 
-**CrossSwitch.exe** dosyasını aç. Ortadaki **Ayarlar** düğmesine tıkla. Bir yönü seçip açılır listeden işlemi veya **Uygulama çalıştır** seçeneğini ata. Bir uygulama atarken EXE dosyasını seç. Tetik tuşunu değiştirmek için kutudaki mevcut tuşa tıkla ve klavyeden yeni tuşa bas. Aynı ekrandan kayıt klasörünü ve PNG, JPEG ya da BMP biçimini düzenleyebilirsin. **Kılavuz** düğmesi bu sayfayı açar.
+**CrossSwitch.exe** dosyasını aç. Ortadaki **Ayarlar** düğmesine tıkla. Bir yönü seçip açılır listeden işlemi veya **Uygulama çalıştır** seçeneğini ata. Bir uygulama atarken EXE dosyasını seç. Tetik tuşunu değiştirmek için kutudaki mevcut tuşa tıkla. Ardından klavyeden bir tuşa, fare tekerleğine veya iki yan düğmeden birine bas. Aynı ekrandan kayıt klasörünü ve PNG, JPEG ya da BMP biçimini düzenleyebilirsin. **Kılavuz** düğmesi bu sayfayı açar.
 
 ![CrossSwitch v0.21.2 ayarları, dört yön kartı ve yeni tetik tuşu bekleyen Bir tuşa bas düğmesi](images/ayarlar-masaustu.png)
 
@@ -14,10 +14,10 @@ CrossSwitch pencereleri, adımları daha rahat takip edebilmen için örnek bir 
 
 1. Metin görünürken **F8** tuşunu basılı tut.
 2. Fareyi **sağa** götür ve tuşu bırak.
-3. Metni çerçeveleyip fareyi bırak. Yerel çeviri otomatik başlar. Görselde sığan satırlar kendi konumunda Türkçe görünür.
+3. Metni çerçeveleyip fareyi bırak. Yerel çeviri otomatik başlar. Küçük yazılar ikinci kez okunur. Alana sığan Türkçe satırlar kaynak metnin rengi ve hizasıyla kendi konumunda görünür.
 4. Ayrıntı kutusundan sonucu kopyalayabilir, **Düzelt** ile okunan İngilizceyi düzenleyebilir veya **Kapat** ile görsel katmanı kaldırabilirsin.
 
-Oyun açıklaması imleç üzerinden açılıyorsa önce açıklamanın görünmesini bekle. CrossSwitch alan seçiminde tetik tuşuna bastığın andaki görüntüyü kullanır.
+Oyun açıklaması imleç üzerinden açılıyorsa önce açıklamanın görünmesini bekle. CrossSwitch tetik tuşuna bastığın andaki görüntüyü kullanır. Görsel çeviri açıkken seçtiğin alanın görüntüsü sabit kalır. Alana sığmayan Türkçe satırları ayrıntı kutusundan okuyabilirsin. Yerel sözlükte karşılığı bulunmayan satırlar için **Çevrimiçi** seçeneğini kullanabilirsin.
 
 ![Solda ekrana yerleşen üç Türkçe istatistik satırı, sağda çeviri ve okunan İngilizce metin](images/alan-cevirisi-masaustu.png)
 
@@ -27,11 +27,15 @@ Oyun açıklaması imleç üzerinden açılıyorsa önce açıklamanın görünm
 2. Yan menüde fareyi yukarı götürerek **Tam ekran**, aşağı götürerek **Alan seçimi** seçeneğine geç. Tuşu bırak. Alan seçtiysen çerçeveyi sürükle.
 3. Alıntı ayarlardaki klasöre kaydedilir ve panoya kopyalanır. Paint, bir belge veya görsel destekleyen bir sohbet alanına geçip **Ctrl+V** ile yapıştır.
 
+Ayarlar **Tam ekran** boyutunu ve bu oturumda kaydedilen son alıntının çözünürlüğünü gösterir. JPEG yüksek kaliteyle kaydedilir. Kayıpsız alıntı için **PNG** seçebilirsin.
+
 ![Açık masaüstünde ekran alıntısı yan menüsü, Tam ekran ve Alan seçimi](images/ekran-alintisi-masaustu.png)
 
 ## 4. Ekran kaydı al
 
 Ayarlarda **Kayıt kaynağı** olarak monitör, seçili alan veya pencereyi seç. Monitör modunda hangi ekranın kaydedileceğini belirle. Sistem sesi ve mikrofon ayrı ayrı açılabilir. Kare hızı 15, 30 veya 60 FPS olarak ayarlanabilir.
+
+Ayarlar monitör kaydının **çıkış çözünürlüğünü** gösterir. Alan ve pencere kaydında çözünürlük kaydı başlatınca belli olur. Bu oturumdaki son kaydın çözünürlüğü de aynı satırda görünür.
 
 **F8** ile aşağı git ve tuşu bırak. Kayıt başlayınca kırmızı nokta ve süre görünür. Aynı hareketle kaydı durdur. MP4, ayarlardaki klasöre yazılır.
 

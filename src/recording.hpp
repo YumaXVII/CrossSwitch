@@ -31,6 +31,22 @@ std::vector<RecordingMonitor> availableRecordingMonitors() {
     return list;
 }
 
+RECT recordingMonitorBounds() {
+    if (recordingMonitor.empty()) return desktopCaptureBounds();
+    for (const auto& display : availableRecordingMonitors())
+        if (display.id == recordingMonitor) return display.bounds;
+    return {};
+}
+
+SIZE recordingOutputSize(RECT source) {
+    const int w = source.right - source.left, h = source.bottom - source.top;
+    if (w < 2 || h < 2) return {};
+    const double scale = std::min({1.0, 1920.0 / w, 1080.0 / h});
+    return {std::max(2, int(w * scale) & ~1), std::max(2, int(h * scale) & ~1)};
+}
+
+SIZE lastRecordingSize{};
+
 constexpr UINT_PTR recordingTimer = 4;
 HWND recordingBadge;
 HMONITOR badgeDisplay;
@@ -272,8 +288,8 @@ RecordingResult captureVideo(const wstring& path, RecordingChannel& channel, HAN
     const RecordingAudioOptions options{channel.systemAudio != FALSE, channel.microphone != FALSE};
     const int sourceW = source.right - source.left, sourceH = source.bottom - source.top;
     if (sourceW < 2 || sourceH < 2) return RecordingResult::failed;
-    const double scale = std::min({1.0, 1920.0 / sourceW, 1080.0 / sourceH});
-    const UINT w = std::max(2, int(sourceW * scale) & ~1), h = std::max(2, int(sourceH * scale) & ~1);
+    const auto output = recordingOutputSize(source);
+    const UINT w = output.cx, h = output.cy;
     const bool needsScaling = int(w) != sourceW || int(h) != sourceH;
     ComPtr<IMFSinkWriter> writer;
     RecordingAudio audio;
@@ -511,9 +527,10 @@ void startSelectedRecording(RECT source, HWND target) {
     swprintf_s(stamp, L"%04d-%02d-%02d_%02d-%02d-%02d", time.wYear, time.wMonth,
                time.wDay, time.wHour, time.wMinute, time.wSecond);
     const wstring path = folder + L"\\CrossSwitch-" + stamp + L"-" + id.substr(1, 36) + L".mp4";
-    if (recordingJob.start(source, target, path))
+    if (recordingJob.start(source, target, path)) {
+        refreshCaptureResolutions();
         recordingStatus(L"CrossSwitch · Kayıt başlatılıyor");
-    else
+    } else
         error(L"Ekran kaydı başlatılamadı.");
 }
 
@@ -528,22 +545,10 @@ void toggleRecording() {
         beginSelection(recordScreen);
         return;
     }
-    RECT source{};
-    if (recordingMonitor.empty()) {
-        source.left = GetSystemMetrics(SM_XVIRTUALSCREEN);
-        source.top = GetSystemMetrics(SM_YVIRTUALSCREEN);
-        source.right = source.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
-        source.bottom = source.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
-    } else {
-        const auto displays = availableRecordingMonitors();
-        auto selected = std::find_if(displays.begin(), displays.end(), [](const RecordingMonitor& item) {
-            return item.id == recordingMonitor;
-        });
-        if (selected == displays.end()) {
-            error(L"Seçilen monitör bağlı değil. Ayarlardan bir kayıt monitörü seçin.");
-            return;
-        }
-        source = selected->bounds;
+    const RECT source = recordingMonitorBounds();
+    if (IsRectEmpty(&source)) {
+        error(L"Seçilen monitör bağlı değil. Ayarlardan bir kayıt monitörü seçin.");
+        return;
     }
     startSelectedRecording(source);
 }

@@ -1,4 +1,11 @@
 BYTE* frameBits = nullptr;
+SIZE lastScreenshotSize{};
+void refreshCaptureResolutions();
+
+RECT desktopCaptureBounds() {
+    const int x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    return {x, y, x + GetSystemMetrics(SM_CXVIRTUALSCREEN), y + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
+}
 HDC selectorBuffer;
 HBITMAP selectorBitmap;
 HGDIOBJ selectorPrevious;
@@ -112,7 +119,16 @@ bool encode(HDC source, RECT r, const wstring &path, int type) {
         if (!ok)
             return false;
     }
-    return bitmap.Save(path.c_str(), &encoder, nullptr) == Gdiplus::Ok;
+    Gdiplus::EncoderParameters jpeg{};
+    ULONG quality = 98;
+    if (type == 1) {
+        jpeg.Count = 1;
+        jpeg.Parameter[0].Guid = Gdiplus::EncoderQuality;
+        jpeg.Parameter[0].Type = Gdiplus::EncoderParameterValueTypeLong;
+        jpeg.Parameter[0].NumberOfValues = 1;
+        jpeg.Parameter[0].Value = &quality;
+    }
+    return bitmap.Save(path.c_str(), &encoder, type == 1 ? &jpeg : nullptr) == Gdiplus::Ok;
 }
 
 constexpr UINT savedMessage = WM_APP + 6;
@@ -169,7 +185,7 @@ void saveImage(HBITMAP bitmap, RECT r, wstring path, int type, HWND owner) {
     DeleteDC(dc);
     DeleteObject(bitmap);
     CoUninitialize();
-    PostMessageW(owner, savedMessage, ok, 0);
+    PostMessageW(owner, savedMessage, ok ? r.right - r.left : 0, ok ? r.bottom - r.top : 0);
 }
 void startSelectedRecording(RECT source, HWND target = nullptr);
 void finishCapture(RECT r) {

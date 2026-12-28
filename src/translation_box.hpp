@@ -183,7 +183,7 @@ void displayText(const wstring &value, bool canCopy, bool retry = false) {
     GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dx, &dy);
     boxDpi = dx;
     RECT area = info.rcWork;
-    int w = std::min<int>(dip(395), area.right - area.left);
+    int w = std::min<int>(dip(432), area.right - area.left);
     auto makeFont = [](int size, int weight) {
         return CreateFontW(-dip(size), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, 0, 0,
             CLEARTYPE_QUALITY, 0, L"Segoe UI");

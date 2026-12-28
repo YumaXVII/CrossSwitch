@@ -41,14 +41,50 @@ inline std::wstring damageType(const std::wstring& type) {
     return L"Kaos";
 }
 
+inline std::wstring translateEquipment(const std::wstring& key) {
+    static const std::wregex quality(LR"(^quality: *([+−-]?[0-9]+(?:[.,][0-9]+)?) *(?:%|[09]/0|96)$)");
+    static const std::wregex defense(LR"(^(armour|evasion rating|energy shield): *([0-9]+)$)");
+    static const std::wregex level(LR"(^requires: *level ([0-9]+)$)");
+    static const std::wregex increased(LR"(^([0-9]+) *(?:%|[09]/0|96) increased (maximum life|energy shield)$)");
+    static const std::wregex corruptedLife(
+        LR"(^([0-9]+) *(?:%|[09]/0|96) increased maximum life for each corrupted item equipped$)");
+    static const std::wregex corruptSkill(LR"(^([+−-]?[0-9]+) to\.? level of all corrupted skill gems$)");
+    static const std::wregex socketedCores(
+        LR"(^this item gains bonuses from (?:socketed|so[çÇ]k5t5p) soul cores as though it was also gloves$)");
+    std::wsmatch match;
+    if (std::regex_match(key, match, quality)) return L"Kalite: " + match[1].str() + L"%";
+    if (std::regex_match(key, match, defense)) {
+        const std::wstring stat = match[1] == L"armour" ? L"Zırh" :
+            match[1] == L"evasion rating" ? L"Kaçınma" : L"Enerji Kalkanı";
+        return stat + L": " + match[2].str();
+    }
+    if (std::regex_match(key, match, level)) return L"Gereken Seviye: " + match[1].str();
+    if (std::regex_match(key, match, increased)) {
+        const std::wstring stat = match[2] == L"maximum life" ? L"Maksimum Can" : L"Enerji Kalkanı";
+        return stat + L" %" + match[1].str() + L" artırılır";
+    }
+    if (std::regex_match(key, match, corruptedLife))
+        return L"Takılı her bozulmuş eşya için Maksimum Can %" + match[1].str() + L" artırılır";
+    if (std::regex_match(key, match, corruptSkill))
+        return L"Tüm Bozulmuş Beceri Taşlarının Seviyesi " + match[1].str();
+    if (key == L"vaal body armour") return L"Vaal Gövde Zırhı";
+    if (key == L"corrupted") return L"Bozulmuş";
+    if (key == L"has no attribute requirements") return L"Nitelik Gereksinimi Yok";
+    if (key == L"corrupting will always result in change") return L"Bozmak eşyayı her zaman değiştirir";
+    if (key == L"only soul cores can be socketed in this item") return L"Yalnızca Ruh Çekirdeği yuvalanabilir";
+    if (std::regex_match(key, socketedCores))
+        return L"Yuvalı Ruh Çekirdekleri eldiven bonuslarını da verir";
+    return {};
+}
+
 inline std::wstring translateItemOrSkill(const std::wstring& key) {
     static const std::wstring number = LR"([0-9]+(?:[.,][0-9]+)?)";
     static const std::wstring range = L"(" + number + L"|\\(" + number + L" *[-–—] *" + number + L"\\))";
     static const std::wstring types = L"(physical|fire|cold|lightning|chaos)";
     static const std::wregex added(L"^adds " + range + L" to " + range + L" " + types + L" damage$");
-    static const std::wregex maximum(L"^([+−-]?)" + range + L" to maximum (life|mana|energy shield)$");
+    static const std::wregex maximum(L"^([+−-]?)" + range + L" (?:to|tc\\)) maximum (life|mana|energy shield)$");
     static const std::wregex resistance(L"^([+−-]?)" + range +
-        L" *% to (all elemental resistances|maximum (fire|cold|lightning|chaos) resistance|(fire|cold|lightning|chaos) resistance)$");
+        L" *(?:%|[09]/0|96) to (all elemental resistances|maximum (fire|cold|lightning|chaos) resistance|(fire|cold|lightning|chaos) resistance)$");
     static const std::wregex scalar(L"^" + range + L" *(?:%|9/0|96) (increased|reduced|more|less) "
         L"(attack speed|movement speed|cast speed|skill speed|cooldown recovery rate|critical hit chance|freeze buildup|chill duration on enemies|magnitude of chill you inflict)$");
     static const std::wregex execute(L"^supported skills deal " + range +
@@ -185,7 +221,8 @@ inline std::wstring translateLine(const std::wstring& line) {
         return L"Soğutulmuş (Chilled) bir düşmana isabet ettiğinde " + match[1].str() + L" Mana kazanırsın.";
     if (std::regex_match(key, match, buildup))
         return L"Donma birikimi (Freeze Buildup) %" + match[1].str() + L" artırılır.";
-    return translateItemOrSkill(key);
+    auto translated = translateEquipment(key);
+    return translated.empty() ? translateItemOrSkill(key) : translated;
 }
 
 struct Block {

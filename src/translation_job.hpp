@@ -168,6 +168,7 @@ void pollTranslation() {
         } else if (mode == TranslationMode::local && state == 1 && !value.empty()) {
             showLocalTranslation(value);
         } else if (state == 2 && !value.empty()) {
+            if (mode == TranslationMode::online && !visualLines.empty()) value = mergeOnlineVisualTranslation(value);
             displayText(value, true);
         } else {
             if (mode == TranslationMode::local) clearVisualTranslation();

@@ -178,10 +178,38 @@ void chooseFolder() {
 }
 constexpr int keyBase = 100, actionId = 110, exeId = 111, monitorId = 112;
 constexpr int systemAudioId = 113, microphoneId = 114, recordingFpsId = 115, gpuEncodingId = 116, recordSourceId = 117;
+constexpr int screenshotResolutionId = 118, recordingResolutionId = 119;
 constexpr int guideButtonId = 25;
 HWND recordSourceBox;
 HWND monitorBox;
+HWND screenshotResolution, recordingResolution;
 std::vector<wstring> monitorChoices;
+
+wstring resolutionText(SIZE size) {
+    return std::to_wstring(size.cx) + L" × " + std::to_wstring(size.cy) + L" px";
+}
+
+void refreshCaptureResolutions() {
+    if (!screenshotResolution || !recordingResolution) return;
+    const RECT desktop = desktopCaptureBounds();
+    wstring screenshot = L"Alıntı · Tam ekran: " +
+        resolutionText({desktop.right - desktop.left, desktop.bottom - desktop.top});
+    if (lastScreenshotSize.cx) screenshot += L"   ·   Son: " + resolutionText(lastScreenshotSize);
+    wstring recording = L"Kayıt · ";
+    if (recordingJob.active()) {
+        recording += L"Geçerli: " + resolutionText(recordingOutputSize(recordingJob.channel->source));
+    } else if (recordSource == RecordSource::monitor) {
+        const auto expected = recordingOutputSize(recordingMonitorBounds());
+        recording += expected.cx ? L"Çıkış: " + resolutionText(expected) : L"Monitör bağlı değil";
+    } else {
+        recording += recordSource == RecordSource::area ? L"Alana göre" : L"Pencereye göre";
+    }
+    if (lastRecordingSize.cx && !recordingJob.active())
+        recording += L"   ·   Son: " + resolutionText(lastRecordingSize);
+    SetWindowTextW(screenshotResolution, screenshot.c_str());
+    SetWindowTextW(recordingResolution, recording.c_str());
+}
+
 void refreshRecordingMonitors() {
     if (!monitorBox) return;
     SendMessageW(monitorBox, CB_RESETCONTENT, 0, 0);
@@ -200,11 +228,12 @@ void refreshRecordingMonitors() {
         selected = int(monitorChoices.size()) - 1;
     }
     SendMessageW(monitorBox, CB_SETCURSEL, selected, 0);
+    refreshCaptureResolutions();
 }
 int selectedDirection = 0;
 HWND directionKeys[4], assignmentTitle, assignmentBox, assignmentHint, exeButton;
 HFONT headingFont, sectionFont, cardFont;
-int settingsWidth = 760, settingsHeight = 674, settingsLower = 0;
+int settingsWidth = 760, settingsHeight = 724, settingsLower = 0;
 bool compactSettings = false;
 const wchar_t *arrows[] = {L"→", L"←", L"↑", L"↓"};
 const wchar_t *shortActions[] = {L"Çeviri", L"Görüntü", L"Tüm ekran", L"Uygulama", L"Kapalı", L"Metni kopyala", L"Ekran kaydı"};
@@ -297,8 +326,8 @@ void paintSettingsCanvas(HDC dc) {
     glassPanel(g, compactSettings ? RectF(16, 316, float(settingsWidth - 32), 151.f)
                                   : RectF(369, 76, float(settingsWidth - 385), 235.f), 16.f);
     crossSwitchMark(g, compactSettings ? 266.f : 182.f, 194.f, 25.f);
-    glassPanel(g, RectF(16, float(settingsLower + 323), float(settingsWidth - 32), 232.f), 16.f);
-    glassPanel(g, RectF(16, float(settingsLower + 565), float(settingsWidth - 32), 51.f), 12.f);
+    glassPanel(g, RectF(16, float(settingsLower + 323), float(settingsWidth - 32), 282.f), 16.f);
+    glassPanel(g, RectF(16, float(settingsLower + 615), float(settingsWidth - 32), 51.f), 12.f);
 }
 HFONT settingsFont(int height, int weight) {
     return CreateFontW(-scaled(height), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0,
@@ -309,7 +338,7 @@ void buildSettings() {
     GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitor);
     const int screenDpi=GetDpiForWindow(window);
     const bool compact=MulDiv(monitor.rcWork.right-monitor.rcWork.left,96,screenDpi)<790;
-    const int layoutWidth=compact?550:760, layoutHeight=compact?839:674;
+    const int layoutWidth=compact?550:760, layoutHeight=compact?889:724;
     compactSettings = compact;
     settingsWidth = layoutWidth;
     settingsHeight = layoutHeight;
@@ -337,7 +366,7 @@ void buildSettings() {
     label(L"Tetik tuşu", layoutWidth-252, 25, 78, 21, font);
     keyBox = control(L"BUTTON", triggerName(trigger).c_str(), BS_OWNERDRAW | BS_NOTIFY | WS_TABSTOP,
                      layoutWidth-168, 18, 144, 34, triggerButtonId);
-    label(L"Değiştirmek için tıkla", layoutWidth-168, 55, 144, 19, cardFont);
+    label(L"Klavye / fare düğmesi", layoutWidth-168, 55, 144, 19, cardFont);
     const POINT positions[] = {{240, 159}, {24, 159}, {132, 84}, {132, 234}};
     for (int i = 0; i < 4; i++) {
         refreshIcon(i);
@@ -397,12 +426,17 @@ void buildSettings() {
     HWND gpu = control(L"BUTTON", L"GPU hızlandırmayı kullan", BS_AUTOCHECKBOX | WS_TABSTOP,
                        270, lowerY+518, 225, 30, gpuEncodingId);
     SendMessageW(gpu, BM_SETCHECK, preferRecordingGpu ? BST_CHECKED : BST_UNCHECKED, 0);
+    screenshotResolution = control(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS,
+                                   24, lowerY+555, layoutWidth-48, 20, screenshotResolutionId);
+    recordingResolution = control(L"STATIC", L"", SS_NOPREFIX | SS_ENDELLIPSIS,
+                                  24, lowerY+577, layoutWidth-48, 20, recordingResolutionId);
+    refreshCaptureResolutions();
     consentButton = control(L"BUTTON", L"Çevrimiçi çeviride MyMemory için tekrar sorma",
-                            BS_AUTOCHECKBOX | WS_TABSTOP, 24, lowerY+570, layoutWidth-48, 27, 22);
+                            BS_AUTOCHECKBOX | WS_TABSTOP, 24, lowerY+620, layoutWidth-48, 27, 22);
     SendMessageW(consentButton, BM_SETCHECK, consent ? BST_CHECKED : BST_UNCHECKED, 0);
-    label(L"Çevrimiçi çeviride MyMemory’ye yalnızca metin gönderilir.", 42, lowerY+591, layoutWidth-60, 22, font);
-    control(L"BUTTON", L"Menüyü dene", WS_TABSTOP | BS_OWNERDRAW, 24, lowerY+625, 148, 34, 24);
-    feedback = label(L"", 185, lowerY+632, layoutWidth-453, 25, font);
-    control(L"BUTTON", L"Kılavuz", WS_TABSTOP | BS_OWNERDRAW, layoutWidth-252, lowerY+625, 88, 34, guideButtonId);
-    control(L"BUTTON", L"Kapat", WS_TABSTOP | BS_OWNERDRAW, layoutWidth-152, lowerY+625, 128, 34, 23);
+    label(L"Çevrimiçi çeviride MyMemory’ye yalnızca metin gönderilir.", 42, lowerY+641, layoutWidth-60, 22, font);
+    control(L"BUTTON", L"Menüyü dene", WS_TABSTOP | BS_OWNERDRAW, 24, lowerY+675, 148, 34, 24);
+    feedback = label(L"", 185, lowerY+682, layoutWidth-453, 25, font);
+    control(L"BUTTON", L"Kılavuz", WS_TABSTOP | BS_OWNERDRAW, layoutWidth-252, lowerY+675, 88, 34, guideButtonId);
+    control(L"BUTTON", L"Kapat", WS_TABSTOP | BS_OWNERDRAW, layoutWidth-152, lowerY+675, 128, 34, 23);
 }

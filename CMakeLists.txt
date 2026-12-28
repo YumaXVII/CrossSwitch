@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(YonKisayol VERSION 0.21.3 LANGUAGES CXX RC)
+project(YonKisayol VERSION 0.21.6 LANGUAGES CXX RC)
 if(NOT WIN32)
     message(FATAL_ERROR "Windows SDK is required")
 endif()

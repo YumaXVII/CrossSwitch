@@ -64,13 +64,19 @@ constexpr UINT triggerPressedMessage = WM_APP + 10;
 constexpr UINT triggerReleasedMessage = WM_APP + 11;
 constexpr UINT triggerAssignedMessage = WM_APP + 12;
 constexpr UINT triggerChordMessage = WM_APP + 13;
-HHOOK keyboardHook;
+HHOOK keyboardHook, mouseHook;
 UINT assigningKey, heldTrigger;
 bool waitingForTrigger;
+bool mouseTrigger(UINT key) {
+    return key == VK_MBUTTON || key == VK_XBUTTON1 || key == VK_XBUTTON2;
+}
 bool supportedTrigger(UINT key) {
-    return key >= VK_BACK && key < 255 && key != VK_PACKET && key != VK_PROCESSKEY;
+    return mouseTrigger(key) || (key >= VK_BACK && key < 255 && key != VK_PACKET && key != VK_PROCESSKEY);
 }
 wstring triggerName(UINT key) {
+    if (key == VK_MBUTTON) return L"Orta fare";
+    if (key == VK_XBUTTON1) return L"Yan düğme 1";
+    if (key == VK_XBUTTON2) return L"Yan düğme 2";
     if (key >= VK_F1 && key <= VK_F24)
         return L"F" + std::to_wstring(key - VK_F1 + 1);
     if (key >= VK_NUMPAD0 && key <= VK_NUMPAD9)
@@ -198,40 +204,57 @@ bool controlKey(UINT key) {
     return key == VK_CONTROL || key == VK_LCONTROL || key == VK_RCONTROL;
 }
 
+bool handleTriggerButton(UINT key, bool down) {
+    if (key == assigningKey && assigningKey) {
+        if (!down) {
+            assigningKey = 0;
+            if (waitingForTrigger) PostMessageW(window, triggerAssignedMessage, key, 0);
+        }
+        return true;
+    }
+    if (key == heldTrigger && heldTrigger) {
+        if (!down) {
+            heldTrigger = 0;
+            PostMessageW(window, triggerReleasedMessage, key, 0);
+        }
+        return !controlKey(key);
+    }
+    if (down && !mouseTrigger(key) && controlKey(heldTrigger))
+        PostMessageW(window, triggerChordMessage, heldTrigger, 0);
+    if (down && waitingForTrigger && !assigningKey && GetFocus() == keyBox && supportedTrigger(key)) {
+        assigningKey = key;
+        return true;
+    }
+    if (down && !overlay && !waitingForTrigger && !heldTrigger && IsWindowEnabled(window) && key == trigger) {
+        heldTrigger = key;
+        PostMessageW(window, triggerPressedMessage, key, 0);
+        return !controlKey(key);
+    }
+    return false;
+}
+
 LRESULT CALLBACK triggerKeyboardProc(int code, WPARAM w, LPARAM l) {
     if (code == HC_ACTION) {
         const UINT key = reinterpret_cast<const KBDLLHOOKSTRUCT*>(l)->vkCode;
-        const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN;
-        if (key == assigningKey && assigningKey) {
-            if (!down) {
-                assigningKey = 0;
-                if (waitingForTrigger) PostMessageW(window, triggerAssignedMessage, key, 0);
-            }
-            return 1;
-        }
-        if (key == heldTrigger && heldTrigger) {
-            if (!down) {
-                heldTrigger = 0;
-                PostMessageW(window, triggerReleasedMessage, key, 0);
-            }
-            if (!controlKey(key)) return 1;
-            return CallNextHookEx(keyboardHook, code, w, l);
-        }
-        if (down && controlKey(heldTrigger))
-            PostMessageW(window, triggerChordMessage, heldTrigger, 0);
-        if (down && waitingForTrigger && !assigningKey && GetFocus() == keyBox && supportedTrigger(key)) {
-            assigningKey = key;
-            return 1;
-        }
-        if (down && !overlay && !waitingForTrigger && !heldTrigger && IsWindowEnabled(window) && key == trigger) {
-            heldTrigger = key;
-            PostMessageW(window, triggerPressedMessage, key, 0);
-            if (!controlKey(key)) return 1;
-        }
+        if (handleTriggerButton(key, w == WM_KEYDOWN || w == WM_SYSKEYDOWN)) return 1;
     }
     return CallNextHookEx(keyboardHook, code, w, l);
 }
 
+LRESULT CALLBACK triggerMouseProc(int code, WPARAM w, LPARAM l) {
+    if (code == HC_ACTION) {
+        if (w == WM_MBUTTONDOWN || w == WM_MBUTTONUP) {
+            if (handleTriggerButton(VK_MBUTTON, w == WM_MBUTTONDOWN)) return 1;
+        } else if (w == WM_XBUTTONDOWN || w == WM_XBUTTONUP) {
+            const auto button = HIWORD(reinterpret_cast<const MSLLHOOKSTRUCT*>(l)->mouseData);
+            if (button == XBUTTON1 || button == XBUTTON2) {
+                if (handleTriggerButton(button == XBUTTON1 ? VK_XBUTTON1 : VK_XBUTTON2,
+                                        w == WM_XBUTTONDOWN)) return 1;
+            }
+        }
+    }
+    return CallNextHookEx(mouseHook, code, w, l);
+}
 void finishRecording(RecordingResult result, const wstring& recoveryPath) {
     hideRecordingBadge();
     refreshAssignment();
@@ -278,7 +301,9 @@ void pollRecording() {
             if (GetFileAttributesW(temporary.c_str()) != INVALID_FILE_ATTRIBUTES)
                 recoveryPath = temporary;
         }
+        if (recordingPlayable(result)) lastRecordingSize = recordingOutputSize(channel.source);
         recordingJob.close();
+        refreshCaptureResolutions();
         finishRecording(result, recoveryPath);
         return;
     }
@@ -327,6 +352,10 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case savedMessage:
         if (saving)
             --saving;
+        if (w && l) {
+            lastScreenshotSize = {LONG(w), LONG(l)};
+            refreshCaptureResolutions();
+        }
         if (!w && MessageBoxW(window, L"Görüntü yazılamadı. Başka bir klasör seçmek ister misin?",
                               title, MB_YESNO | MB_TOPMOST) == IDYES)
             chooseFolder();
@@ -358,6 +387,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         while (auto child = GetWindow(h, GW_CHILD))
             DestroyWindow(child);
         keyBox = nullptr;
+        screenshotResolution = recordingResolution = nullptr;
         DeleteObject(font);
         DeleteObject(sectionFont);
         DeleteObject(headingFont);
@@ -389,6 +419,12 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_ERASEBKGND:
         return 1;
     case WM_CTLCOLORSTATIC:
+        if (reinterpret_cast<HWND>(l) == screenshotResolution || reinterpret_cast<HWND>(l) == recordingResolution) {
+            SetBkMode((HDC)w, OPAQUE);
+            SetBkColor((HDC)w, panelBackground);
+            SetTextColor((HDC)w, mutedText);
+            return reinterpret_cast<LRESULT>(panelBrush());
+        }
         if (reinterpret_cast<HWND>(l) == assignmentHint || reinterpret_cast<HWND>(l) == assignmentTitle) {
             SetBkMode((HDC)w, OPAQUE);
             SetBkColor((HDC)w, panelBackground);
@@ -469,6 +505,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 recordSource = static_cast<RecordSource>(choice);
             SendMessageW(recordSourceBox, CB_SETCURSEL, int(recordSource), 0);
             EnableWindow(monitorBox, recordSource == RecordSource::monitor);
+            refreshCaptureResolutions();
         } else if (id == monitorId && event == CBN_SELCHANGE) {
             int choice = int(SendMessageW(monitorBox, CB_GETCURSEL, 0, 0));
             if (choice >= 0 && choice < int(monitorChoices.size()) &&
@@ -476,6 +513,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 recordingMonitor = monitorChoices[choice];
             else
                 refreshRecordingMonitors();
+            refreshCaptureResolutions();
         } else if (id == 22) {
             bool next = SendMessageW(consentButton, BM_GETCHECK, 0, 0) == BST_CHECKED;
             if (save(L"shareText", next ? L"1" : L"0"))
@@ -577,6 +615,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         recordingJob.stopAndClose();
         closeMenu();
         if (keyboardHook) UnhookWindowsHookEx(keyboardHook);
+        if (mouseHook) UnhookWindowsHookEx(mouseHook);
         Shell_NotifyIconW(NIM_DELETE, &tray);
         PostQuitMessage(0);
         return 0;
@@ -635,8 +674,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR args, int) {
     Shell_NotifyIconW(NIM_ADD, &tray);
     openClickMenu();
     keyboardHook = SetWindowsHookExW(WH_KEYBOARD_LL, triggerKeyboardProc, instance, 0);
-    if (!keyboardHook)
-        error(L"Tetik tuşu dinlenemiyor. CrossSwitch’i yeniden açmayı dene.");
+    mouseHook = SetWindowsHookExW(WH_MOUSE_LL, triggerMouseProc, instance, 0);
+    if (!keyboardHook || !mouseHook)
+        error(L"Klavye veya fare tetikleyicisi başlatılamadı. CrossSwitch’i yeniden açmayı dene.");
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
         int controlId = GetDlgCtrlID(msg.hwnd);

@@ -1,4 +1,7 @@
 using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.IO;
 using System.Net;
 using System.Text;
@@ -72,6 +75,36 @@ static partial class Translate {
         }
     }
 
+    static byte[] EnlargeForOcr(byte[] source, int width, int height, int scale) {
+        using (var image = new Bitmap(width, height, PixelFormat.Format32bppArgb)) {
+            var pixels = image.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly,
+                PixelFormat.Format32bppArgb);
+            try {
+                for (int y = 0; y < height; ++y)
+                    Marshal.Copy(source, y * width * 4, IntPtr.Add(pixels.Scan0, y * pixels.Stride), width * 4);
+            } finally { image.UnlockBits(pixels); }
+            int w = width * scale, h = height * scale;
+            using (var larger = new Bitmap(w, h, PixelFormat.Format32bppArgb)) {
+                using (var g = Graphics.FromImage(larger)) {
+                    g.CompositingMode = CompositingMode.SourceCopy;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    using (var attributes = new ImageAttributes()) {
+                        attributes.SetWrapMode(WrapMode.TileFlipXY);
+                        g.DrawImage(image, new Rectangle(0, 0, w, h), 0, 0, width, height, GraphicsUnit.Pixel, attributes);
+                    }
+                }
+                var data = larger.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly,
+                    PixelFormat.Format32bppArgb);
+                var output = new byte[checked(w * h * 4)];
+                try {
+                    for (int y = 0; y < h; ++y)
+                        Marshal.Copy(IntPtr.Add(data.Scan0, y * data.Stride), output, y * w * 4, w * 4);
+                } finally { larger.UnlockBits(data); }
+                return output;
+            }
+        }
+    }
+
     static OcrResult ReadImage(OcrEngine engine, byte[] pixels, int width, int height) {
         using (var writer = new DataWriter()) {
             writer.WriteBytes(pixels);
@@ -130,7 +163,24 @@ static partial class Translate {
             catch (ExternalException) { }
             catch (InvalidOperationException) { }
         }
-        return String.Join("\r\n", lines).Trim();
+        var result = String.Join("\r\n", lines).Trim();
+        if (includeBounds && original != null && (long)width * height <= 500000 &&
+            Math.Max(width, height) * 3L <= OcrEngine.MaxImageDimension) {
+            try {
+                const int alternativeScale = 3;
+                // GDI+ interpolates premultiplied channels. The capture's alpha is unspecified.
+                for (int at = 3; at < original.Length; at += 4) original[at] = 255;
+                var alternative = ReadImage(engine, EnlargeForOcr(original, width, height, alternativeScale),
+                    width * alternativeScale, height * alternativeScale);
+                var output = new StringBuilder(result);
+                output.Append("\r\n#SECOND\r\n");
+                foreach (var line in alternative.Lines)
+                    output.Append(PositionedWords(line, alternativeScale, 0, 0)).Append('\t').Append(line.Text).Append("\r\n");
+                result = output.ToString().TrimEnd();
+            } catch (ExternalException) { }
+              catch (InvalidOperationException) { }
+        }
+        return result;
     }
     public class Response {
         public int responseStatus { get; set; }
@@ -155,8 +205,7 @@ static partial class Translate {
             return WebUtility.HtmlDecode(body.responseData.translatedText);
         }
     }
-    static string Turkish(string source) {
-        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+    static string TranslateLine(string source, Func<string, string> fetch) {
         var result = new StringBuilder();
         string chunk = "";
         foreach (string word in source.Split((char[])null, StringSplitOptions.RemoveEmptyEntries)) {
@@ -164,12 +213,23 @@ static partial class Translate {
                 throw new InvalidDataException();
             string next = chunk.Length == 0 ? word : chunk + " " + word;
             if (Encoding.UTF8.GetByteCount(next) > 500) {
-                result.Append(Fetch(chunk)).Append(" ");
+                result.Append(fetch(chunk)).Append(" ");
                 chunk = word;
             } else
                 chunk = next;
         }
-        return result.Append(Fetch(chunk)).ToString();
+        if (chunk.Length != 0) result.Append(fetch(chunk));
+        return String.Join(" ", result.ToString().Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+    }
+    static string TranslateRows(string source, Func<string, string> fetch) {
+        var rows = source.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+        for (int i = 0; i < rows.Length; ++i)
+            rows[i] = TranslateLine(rows[i], fetch);
+        return String.Join("\r\n", rows);
+    }
+    static string Turkish(string source) {
+        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+        return TranslateRows(source, Fetch);
     }
     [MTAThread]
     internal static int Run(string[] args) {
