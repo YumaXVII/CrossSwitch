@@ -124,6 +124,7 @@ using Microsoft::WRL::ComPtr;
 #include "recording_capture.hpp"
 #include "capture.hpp"
 void beginSelection(int action);
+void discardTap();
 #include "recording.hpp"
 wstring sessionApps[4];
 void run(int direction, int selectedCapture = -1) {
@@ -150,6 +151,7 @@ void run(int direction, int selectedCapture = -1) {
 }
 void beginSelection(int action) {
     if (overlay) return;
+    discardTap();
     returnFocus = GetForegroundWindow();
     selecting = true;
     const bool visualVisible = hideVisualTranslation();
@@ -186,6 +188,7 @@ void beginSelection(int action) {
         return;
     }
     ShowWindow(overlay, SW_SHOW);
+    UpdateWindow(overlay);
     SetForegroundWindow(overlay);
     SetFocus(overlay);
 }
@@ -215,7 +218,7 @@ bool handleTriggerButton(UINT key, bool down) {
     if (key == heldTrigger && heldTrigger) {
         if (!down) {
             heldTrigger = 0;
-            PostMessageW(window, triggerReleasedMessage, key, 0);
+            PostMessageW(window, triggerReleasedMessage, key, GetTickCount());
         }
         return !controlKey(key);
     }
@@ -227,7 +230,7 @@ bool handleTriggerButton(UINT key, bool down) {
     }
     if (down && !overlay && !waitingForTrigger && !heldTrigger && IsWindowEnabled(window) && key == trigger) {
         heldTrigger = key;
-        PostMessageW(window, triggerPressedMessage, key, 0);
+        PostMessageW(window, triggerPressedMessage, key, GetTickCount());
         return !controlKey(key);
     }
     return false;
@@ -328,12 +331,11 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case triggerPressedMessage:
         if (w == trigger && !waitingForTrigger)
-            beginTracking();
+            beginTracking(unsigned(l));
         return 0;
     case triggerReleasedMessage:
         if (tracking && w == trigger) {
-            updateGesture();
-            resolveGesture(session.generation);
+            releaseTrigger(unsigned(l));
         }
         return 0;
     case triggerChordMessage:
@@ -559,7 +561,7 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
                 motionY += mouse.lLastY;
             }
             updateGesture();
-            if (tracking && gesture.capture != -1 && (mouse.usButtonFlags & RI_MOUSE_WHEEL)) {
+            if (tracking && !hudDeferred && gesture.capture != -1 && (mouse.usButtonFlags & RI_MOUSE_WHEEL)) {
                 gesture.capture = short(mouse.usButtonData) > 0 ? fullScreen : captureMenu;
                 gesture.pivot = motionY;
                 renderGesture(hudPosition);
@@ -578,7 +580,9 @@ LRESULT CALLBACK settingsProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         if (w == 2)
             pollTranslation();
-        if (w == 1 && tracking) updateGesture();
+        if (w == 1 && tracking) pollHold();
+        if (w == tapTimer && taps.pending && GetTickCount() - taps.released >= TriggerTaps::interval)
+            discardTap();
         return 0;
     case trayMessage:
         if (l == WM_LBUTTONUP)

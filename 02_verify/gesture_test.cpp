@@ -10,6 +10,29 @@ void expect(const GestureChoice &g, int direction, int capture) {
     }
 }
 int main() {
+    TriggerTaps taps;
+    taps.down(100);
+    taps.up(180);
+    if (!taps.pending) return 10;
+    taps.down(530);
+    if (!taps.second || taps.pending) return 11;
+    taps.up(600);
+    if (taps.pending) return 12;
+    taps.down(800);
+    taps.up(1100);
+    if (taps.pending) return 13;
+    taps.down(1200);
+    taps.moved = true;
+    taps.up(1300);
+    if (taps.pending) return 14;
+    taps.down(1400);
+    taps.up(1500);
+    taps.down(1851);
+    if (taps.second) return 15;
+    taps.down(0xffffffc0u);
+    taps.up(0xfffffff0u);
+    taps.down(80);
+    if (!taps.second) return 16;
     int actions[4] = {0, 1, 2, 4};
     GestureChoice g;
     g.move(-44, 0, actions);

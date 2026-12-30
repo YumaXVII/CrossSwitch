@@ -5,6 +5,22 @@
 enum Action { translateArea = 0, captureMenu = 1, fullScreen = 2, launchApp = 3, disabled = 4, copyArea = 5, recordScreen = 6 };
 enum class Mode { idle, click, hold, preview };
 
+struct TriggerTaps {
+    unsigned pressed = 0, released = 0;
+    bool pending = false, second = false, moved = false;
+    static constexpr unsigned interval = 350, tapLimit = 220;
+
+    void down(unsigned time) {
+        second = pending && time - released <= interval;
+        pending = moved = false;
+        pressed = time;
+    }
+    void up(unsigned time) {
+        pending = !second && !moved && time - pressed <= tapLimit;
+        released = time;
+    }
+};
+
 // Coordinates are cumulative displacement from the start of the hold.
 struct GestureChoice {
     int direction = -1;

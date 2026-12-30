@@ -81,11 +81,12 @@ bool snapshot(bool composited) {
             auto* destination = frameBits + size_t(bounds.top - topEdge) * pitch +
                 size_t(bounds.left - leftEdge) * 4;
             GdiFlush();
-            if (copyCompositedMonitor(bounds, destination, pitch))
-                ok = ok || GetSystemMetrics(SM_CMONITORS) == 1;
-            else
-                ok = ok && capture_pixels::hasVisiblePixels(destination, pitch,
-                    bounds.right - bounds.left, bounds.bottom - bounds.top);
+            // A later DXGI frame can already have lost the hover tooltip.
+            if (!ok || !capture_pixels::hasVisiblePixels(destination, pitch,
+                    bounds.right - bounds.left, bounds.bottom - bounds.top)) {
+                ok = (ok || GetSystemMetrics(SM_CMONITORS) == 1) &&
+                     copyCompositedMonitor(bounds, destination, pitch);
+            }
         }
     }
     if (!ok)
@@ -337,7 +338,33 @@ void paintSelector(HDC dc, HWND h, RECT selected, bool hasSelection, RECT dirty)
     g.DrawString(message, -1, &font, hint, &centered, &text);
 }
 
+HWND frozenView;
+void hideFrozenView() {
+    if (frozenView) DestroyWindow(frozenView);
+    frozenView = nullptr;
+}
+void showFrozenView() {
+    if (!frame) return;
+    frozenView = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        L"YonSelect", title, WS_POPUP, leftEdge, topEdge, width, height, nullptr, nullptr, instance, nullptr);
+    if (frozenView) {
+        ShowWindow(frozenView, SW_SHOWNOACTIVATE);
+        UpdateWindow(frozenView);
+    }
+}
 LRESULT CALLBACK selectProc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    if (h == frozenView) {
+        if (m == WM_MOUSEACTIVATE) return MA_NOACTIVATEANDEAT;
+        if (m == WM_ERASEBKGND) return 1;
+        if (m == WM_PAINT) {
+            PAINTSTRUCT ps{};
+            HDC dc = BeginPaint(h, &ps);
+            if (frame) BitBlt(dc, 0, 0, width, height, frame, 0, 0, SRCCOPY);
+            EndPaint(h, &ps);
+            return 0;
+        }
+        return DefWindowProcW(h, m, w, l);
+    }
     switch (m) {
     case WM_ERASEBKGND:
         return 1;

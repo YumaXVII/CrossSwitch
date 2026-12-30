@@ -1,5 +1,7 @@
 // Capture a small, downsampled backdrop once per hold. Only the four glass surfaces use it.
 HWND gestureHud;
+TriggerTaps taps;
+bool hudDeferred;
 Session session;
 GestureChoice &gesture = session.choice;
 
@@ -347,7 +349,10 @@ bool openGesture() {
     sampleBackdrop(x, y, w, h);
     if (!renderGesture(hudPosition))
         return false;
-    ShowWindow(gestureHud, passive ? SW_SHOWNOACTIVATE : SW_SHOW);
+    if (passive)
+        SetWindowPos(gestureHud, HWND_TOPMOST, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    else ShowWindow(gestureHud, SW_SHOW);
     if (!passive) {
         SetForegroundWindow(gestureHud);
         SetFocus(gestureHud);
@@ -369,6 +374,8 @@ void updateGesture() {
     next.move(x, y, session.bindings);
     bool changed = next.direction != gesture.direction || next.capture != gesture.capture;
     gesture = next;
+    if (gesture.direction != -1) taps.moved = true;
+    if (hudDeferred) return;
 
     if (changed && !renderGesture(hudPosition))
         closeMenu();

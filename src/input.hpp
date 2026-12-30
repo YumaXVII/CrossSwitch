@@ -1,6 +1,15 @@
 constexpr UINT reopenMessage = WM_APP + 9;
 bool frozenForGesture;
+constexpr UINT_PTR tapTimer = 6;
+HWND tapOwner;
+void discardTap() {
+    if (!taps.pending) return;
+    KillTimer(window, tapTimer);
+    taps.pending = false;
+    releaseFrame();
+}
 void endTracking() {
+    hudDeferred = false;
     if (gestureHud && GetCapture() == gestureHud)
         ReleaseCapture();
     discardBackdrop();
@@ -15,10 +24,12 @@ void endTracking() {
     }
 }
 void closeMenu() {
+    discardTap();
     if (session.mode == Mode::idle)
         return;
     session.mode = Mode::idle;
     endTracking();
+    hideFrozenView();
     releaseFrame();
     if (frozenForGesture) {
         frozenForGesture = false;
@@ -44,20 +55,27 @@ void openClickMenu(Mode mode = Mode::click) {
         showSettings();
     }
 }
-void beginTracking() {
+void beginTracking(unsigned time) {
     if (tracking || overlay || !IsWindowEnabled(window))
         return;
     bool testing = session.mode == Mode::preview;
+    if (testing || tapOwner != GetForegroundWindow()) discardTap();
+    const bool cached = taps.pending;
+    taps.down(time);
+    KillTimer(window, tapTimer);
+    if (cached && !taps.second) releaseFrame();
     closeMenu();
-    if (!GetCursorPos(&origin))
+    if (!GetCursorPos(&origin)) {
+        releaseFrame();
         return;
+    }
+    tapOwner = GetForegroundWindow();
     beginMenu(testing ? Mode::preview : Mode::hold);
     receivedRelativeMotion = false;
     motionX = motionY = 0;
     RAWINPUTDEVICE devices[] = {{1, 2, RIDEV_INPUTSINK, window}, {1, 6, RIDEV_INPUTSINK, window}};
     rawMotion = RegisterRawInputDevices(devices, 2, sizeof(RAWINPUTDEVICE));
-    const auto textAction = [](int action) { return action == translateArea || action == copyArea; };
-    if (!testing && std::any_of(std::begin(session.bindings), std::end(session.bindings), textAction)) {
+    if (!testing) {
         // Freeze hover tooltips before pointer movement and before the gesture HUD is visible.
         selecting = true;
         frozenForGesture = true;
@@ -66,15 +84,26 @@ void beginTracking() {
         if (boxVisible) {
             ShowWindow(box, SW_HIDE);
         }
-        if (boxVisible || visualVisible) DwmFlush();
-        snapshot(true);
+        if (!frame && (boxVisible || visualVisible)) DwmFlush();
+        if (!frame) snapshot(true);
+        showFrozenView();
     }
-    if (!openGesture()) {
+    hudDeferred = !testing;
+    if (testing && !openGesture()) {
         closeMenu();
         return;
     }
     tracking = true;
-    SetTimer(window, 1, 15, nullptr);
+    if (!SetTimer(window, 1, 15, nullptr)) closeMenu();
+}
+void pollHold() {
+    updateGesture();
+    if (!tracking || !hudDeferred) return;
+    unsigned elapsed = GetTickCount() - taps.pressed;
+    if (taps.second ? elapsed <= TriggerTaps::tapLimit : elapsed < 105 && !taps.moved) return;
+    taps.second = false;
+    hudDeferred = false;
+    if (!openGesture()) closeMenu();
 }
 void resolveGesture(unsigned token) {
     int choice = gesture.direction;
@@ -85,7 +114,8 @@ void resolveGesture(unsigned token) {
     endTracking();
     const bool useSnapshot = choice >= 0 && mode != Mode::preview &&
         (action == translateArea || action == copyArea);
-    if (!useSnapshot)
+    if (!useSnapshot) hideFrozenView();
+    if (!useSnapshot && !taps.pending)
         releaseFrame();
     if (frozenForGesture) {
         frozenForGesture = false;
@@ -103,6 +133,25 @@ void resolveGesture(unsigned token) {
     if (!frame && (action <= fullScreen || action == copyArea || action == recordScreen))
         DwmFlush();
     run(choice, action);
+    hideFrozenView();
+}
+void releaseTrigger(unsigned time) {
+    updateGesture();
+    if (!tracking) return;
+    if (session.mode == Mode::hold) {
+        if (taps.second && time - taps.pressed <= TriggerTaps::tapLimit) {
+            session.finish(session.generation);
+            endTracking();
+            frozenForGesture = false;
+            beginSelection(translateArea);
+            hideFrozenView();
+            return;
+        }
+        taps.up(time);
+        if (taps.pending && !SetTimer(window, tapTimer, TriggerTaps::interval, nullptr))
+            taps.pending = false;
+    }
+    resolveGesture(session.generation);
 }
 void showSettings() {
     closeMenu();

@@ -12,6 +12,8 @@ CrossSwitch pencereleri, adımları daha rahat takip edebilmen için örnek bir 
 
 ## 2. Metni otomatik çevir
 
+**Hızlı seçim** için imleci açıklamanın üzerinde tut ve tetik tuşuna iki kez kısa bas. İlk basışta görünen görüntü üzerinden doğrudan çeviri alanını seç. İki basış arasındaki süre en fazla 350 ms olmalı. Bu kısayol atadığın fare düğmesiyle de çalışır. **Esc** ile seçimden çıkabilirsin.
+
 1. Metin görünürken **F8** tuşunu basılı tut.
 2. Fareyi **sağa** götür ve tuşu bırak.
 3. Metni çerçeveleyip fareyi bırak. Yerel çeviri otomatik başlar. Küçük yazılar ikinci kez okunur. Alana sığan Türkçe satırlar kaynak metnin rengi ve hizasıyla kendi konumunda görünür.
