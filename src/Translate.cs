@@ -5,7 +5,6 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Net;
 using System.Text;
-using System.Globalization;
 using System.Runtime.InteropServices;
 using Windows.Storage.Streams;
 using Windows.Foundation;
@@ -117,18 +116,58 @@ static partial class Translate {
         }
     }
 
-    static string PositionedWords(OcrLine line, int scale, int offsetX, int offsetY) {
+    // Use the median perimeter colour so a glyph touching the edge isn't extended.
+    static byte[] PadSelection(byte[] source, int width, int height, int pad) {
+        int stride = width + 2 * pad;
+        var output = new byte[stride * (height + 2 * pad) * 4];
+        var edge = new byte[2 * (width + height)];
+        for (int channel = 0; channel < 3; ++channel) {
+            int n = 0;
+            for (int x = 0; x < width; ++x) {
+                edge[n++] = source[x * 4 + channel];
+                edge[n++] = source[((height - 1) * width + x) * 4 + channel];
+            }
+            for (int y = 0; y < height; ++y) {
+                edge[n++] = source[y * width * 4 + channel];
+                edge[n++] = source[((y + 1) * width - 1) * 4 + channel];
+            }
+            Array.Sort(edge);
+            for (int i = channel; i < output.Length; i += 4) output[i] = edge[n / 2];
+        }
+        for (int y = 0; y < height; ++y)
+            System.Buffer.BlockCopy(source, y * width * 4, output, ((y + pad) * stride + pad) * 4, width * 4);
+        for (int i = 3; i < output.Length; i += 4) output[i] = 255;
+        return output;
+    }
+
+    static string PositionedWords(OcrLine line, int scale, int pad, int width, int height) {
         var positioned = new StringBuilder();
         foreach (var word in line.Words) {
-            var bounds = word.BoundingRect;
+            var bounds = Rectangle.Intersect(new Rectangle(0, 0, width, height),
+                OcrBounds(word, scale, -pad, -pad));
+            if (bounds.Width <= 0 || bounds.Height <= 0) continue;
             if (positioned.Length != 0) positioned.Append(';');
-            positioned.AppendFormat(CultureInfo.InvariantCulture, "{0},{1},{2},{3}",
-                offsetX + (int)Math.Floor(bounds.X / scale),
-                offsetY + (int)Math.Floor(bounds.Y / scale),
-                offsetX + (int)Math.Ceiling((bounds.X + bounds.Width) / scale),
-                offsetY + (int)Math.Ceiling((bounds.Y + bounds.Height) / scale));
+            AppendBounds(positioned, bounds);
         }
         return positioned.ToString();
+    }
+
+    // Accept only additional spaces between letters, backed by a visible gap.
+    // Never alter digits, punctuation, line boundaries or existing spaces.
+    internal static bool RestoresSpaces(string text, string candidate, Rectangle[] boxes) {
+        if (candidate.Length <= text.Length || boxes.Length != candidate.Split(' ').Length) return false;
+        int at = 0, word = 0;
+        for (int i = 0; i < candidate.Length; ++i) {
+            if (candidate[i] == ' ') ++word;
+            if (at < text.Length && text[at] == candidate[i]) { ++at; continue; }
+            if (candidate[i] != ' ' || at < 2 || at + 1 >= text.Length ||
+                !Char.IsLetter(text[at - 2]) || !Char.IsLetter(text[at - 1]) ||
+                !Char.IsLetter(text[at]) || !Char.IsLetter(text[at + 1])) return false;
+            var left = boxes[word - 1];
+            var right = boxes[word];
+            if ((right.Left - left.Right) * 5 < Math.Max(left.Height, right.Height)) return false;
+        }
+        return at == text.Length;
     }
 
     static string Recognize(int width, int height, bool includeBounds) {
@@ -149,33 +188,65 @@ static partial class Translate {
         Marshal.Copy(IntPtr.Add(view, 16), pixels, 0, pixels.Length);
         int scale = includeBounds && (long)width * height <= 800000 &&
                     Math.Max(width, height) * 2L <= OcrEngine.MaxImageDimension ? 2 : 1;
-        byte[] original = includeBounds && (long)width * height <= 800000 ? (byte[])pixels.Clone() : null;
-        if (includeBounds) ClarifyDarkText(pixels, width, height);
-        var initial = ReadImage(engine, scale == 2 ? EnlargePixels(pixels, width, height) : pixels,
-            width * scale, height * scale);
+        const int margin = 8;
+        int pad = Math.Min(width, height) <= 96 && (long)width * height <= 100000 &&
+            (Math.Max(width, height) + margin * 2) * 3L <= OcrEngine.MaxImageDimension ? margin : 0;
+        byte[] original = (includeBounds || pad != 0) && (long)width * height <= 800000 ? (byte[])pixels.Clone() : null;
+        if (pad != 0) {
+            scale = 3;
+            pixels = EnlargeForOcr(PadSelection(pixels, width, height, pad),
+                width + 2 * pad, height + 2 * pad, scale);
+        } else {
+            if (includeBounds) ClarifyDarkText(pixels, width, height);
+            if (scale == 2) pixels = EnlargePixels(pixels, width, height);
+        }
+        var initial = ReadImage(engine, pixels, (width + 2 * pad) * scale, (height + 2 * pad) * scale);
         var lines = new string[initial.Lines.Count];
         for (int i = 0; i < lines.Length; ++i) {
             var line = initial.Lines[i];
-            lines[i] = includeBounds ? PositionedWords(line, scale, 0, 0) + "\t" + line.Text : line.Text;
+            lines[i] = includeBounds ? PositionedWords(line, scale, pad, width, height) + "\t" + line.Text : line.Text;
         }
-        if (original != null) {
-            try { RecoverStatNumbers(engine, initial, original, width, height, scale, lines); }
+        if (includeBounds && original != null) {
+            try { RecoverStatNumbers(engine, initial, original, width, height, scale, pad, lines); }
             catch (ExternalException) { }
             catch (InvalidOperationException) { }
         }
         var result = String.Join("\r\n", lines).Trim();
-        if (includeBounds && original != null && (long)width * height <= 500000 &&
+        if (original != null && (long)width * height <= 500000 &&
             Math.Max(width, height) * 3L <= OcrEngine.MaxImageDimension) {
             try {
-                const int alternativeScale = 3;
+                int alternativeScale = pad != 0 && Math.Max(width, height) * 4L <= OcrEngine.MaxImageDimension ? 4 : 3;
                 // GDI+ interpolates premultiplied channels. The capture's alpha is unspecified.
                 for (int at = 3; at < original.Length; at += 4) original[at] = 255;
                 var alternative = ReadImage(engine, EnlargeForOcr(original, width, height, alternativeScale),
                     width * alternativeScale, height * alternativeScale);
+                if (pad != 0 && initial.Lines.Count == alternative.Lines.Count) {
+                    for (int i = 0; i < lines.Length; ++i) {
+                        var other = alternative.Lines[i];
+                        var text = lines[i].Substring(lines[i].IndexOf('\t') + 1);
+                        if (other.Text.Length <= text.Length) continue;
+                        var boxes = new Rectangle[other.Words.Count];
+                        for (int j = 0; j < boxes.Length; ++j)
+                            boxes[j] = OcrBounds(other.Words[j], 1, 0, 0);
+                        if (RestoresSpaces(text, other.Text, boxes))
+                            lines[i] = includeBounds ? PositionedWords(other, alternativeScale, 0, width, height)
+                                + "\t" + other.Text : other.Text;
+                    }
+                    result = String.Join("\r\n", lines).Trim();
+                }
+                if (result.Length == 0) {
+                    var fallback = new StringBuilder();
+                    foreach (var line in alternative.Lines) {
+                        if (includeBounds) fallback.Append(PositionedWords(line, alternativeScale, 0, width, height)).Append('\t');
+                        fallback.Append(line.Text).Append("\r\n");
+                    }
+                    return fallback.ToString().TrimEnd();
+                }
+                if (!includeBounds) return result;
                 var output = new StringBuilder(result);
                 output.Append("\r\n#SECOND\r\n");
                 foreach (var line in alternative.Lines)
-                    output.Append(PositionedWords(line, alternativeScale, 0, 0)).Append('\t').Append(line.Text).Append("\r\n");
+                    output.Append(PositionedWords(line, alternativeScale, 0, width, height)).Append('\t').Append(line.Text).Append("\r\n");
                 result = output.ToString().TrimEnd();
             } catch (ExternalException) { }
               catch (InvalidOperationException) { }

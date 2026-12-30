@@ -118,7 +118,7 @@ static partial class Translate {
     }
 
     static void RecoverStatNumbers(OcrEngine engine, OcrResult initial, byte[] pixels,
-                                   int width, int height, int scale, string[] positioned) {
+                                   int width, int height, int scale, int pad, string[] positioned) {
         Bitmap source = null;
         var verified = new List<StatReading>();
         try {
@@ -132,11 +132,14 @@ static partial class Translate {
                 var bounds = new StringBuilder();
                 for (int j = 0; j < line.Words.Count; ++j) {
                     if (infoIcon && j == line.Words.Count - 1) break;
-                    last = OcrBounds(line.Words[j], scale, 0, 0);
+                    last = Rectangle.Intersect(new Rectangle(0, 0, width, height),
+                        OcrBounds(line.Words[j], scale, -pad, -pad));
+                    if (last.Width <= 0 || last.Height <= 0) continue;
                     label = label.IsEmpty ? last : Rectangle.Union(label, last);
                     if (bounds.Length > 0) bounds.Append(';');
                     AppendBounds(bounds, last);
                 }
+                if (label.IsEmpty) continue;
                 StatReading reading = null;
                 if (kind == 1) {
                     foreach (var known in verified) {

@@ -28,6 +28,7 @@ try {
         (Get-FileHash build/CrossSwitch.exe).Hash | Set-Content 01_build/sha256.txt -Encoding ascii
     }
     Invoke-Stage '02_verify' {
+        & ./_tools/worker.ps1 -TestSpacing -OutputFile (Join-Path $PWD "build/spacing_test.exe")
         & $Compiler -std=c++17 -static 02_verify/gesture_test.cpp -o build/gesture_test.exe
         if($LASTEXITCODE){throw 'Test build failed'}
         & .\build\gesture_test.exe

@@ -17,6 +17,8 @@ CrossSwitch pencereleri, adımları daha rahat takip edebilmen için örnek bir 
 3. Metni çerçeveleyip fareyi bırak. Yerel çeviri otomatik başlar. Küçük yazılar ikinci kez okunur. Alana sığan Türkçe satırlar kaynak metnin rengi ve hizasıyla kendi konumunda görünür.
 4. Ayrıntı kutusundan sonucu kopyalayabilir, **Düzelt** ile okunan İngilizceyi düzenleyebilir veya **Kapat** ile görsel katmanı kaldırabilirsin.
 
+Metin ayıklarken veya çevirirken tek satır seçebilirsin. Harflerin üst ve alt uçlarını çerçevenin içinde bırak. CrossSwitch dar seçimleri büyütüp kelime aralarını iki okumada karşılaştırır. Çok küçük yazılarda hata görürsen kaynak uygulamada yakınlaştırıp tekrar seç.
+
 Oyun açıklaması imleç üzerinden açılıyorsa önce açıklamanın görünmesini bekle. CrossSwitch tetik tuşuna bastığın andaki görüntüyü kullanır. Görsel çeviri açıkken seçtiğin alanın görüntüsü sabit kalır. Alana sığmayan Türkçe satırları ayrıntı kutusundan okuyabilirsin. Yerel sözlükte karşılığı bulunmayan satırlar için **Çevrimiçi** seçeneğini kullanabilirsin.
 
 ![Solda ekrana yerleşen üç Türkçe istatistik satırı, sağda çeviri ve okunan İngilizce metin](images/alan-cevirisi-masaustu.png)
